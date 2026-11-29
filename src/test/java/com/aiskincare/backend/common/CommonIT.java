@@ -126,7 +126,16 @@ class CommonIT extends IntegrationTestBase {
     // 개정 B.1: 작업 상태는 대문자 5종
     assertThat(view.get("status").get("enum").toString())
         .isEqualTo("[\"QUEUED\",\"GENERATING\",\"COMPLETED\",\"WITHHELD\",\"FAILED\"]");
-    assertThat(view.has("measurement")).isFalse();
+    // 추가기획 1.4: measurement 다시 추가 — 구버전 행만 null
+    assertThat(view.get("measurement").get("nullable").booleanValue()).isTrue();
+    JsonNode measurement = schemas.get("Measurement").get("properties");
+    assertThat(measurement.get("status").get("enum").toString())
+        .isEqualTo("[\"measured\",\"unavailable\",\"not_supported\"]");
+    assertThat(measurement.get("unavailableReason").get("enum").toString())
+        .isEqualTo("[\"ai_error\",\"timeout\",\"invalid_response\",\"side_capture\"]");
+    assertThat(measurement.has("isDemo")).isTrue();
+    assertThat(schemas.get("RoiScore").get("properties").get("roi").get("enum").toString())
+        .isEqualTo("[\"forehead\",\"glabella\",\"cheek_left\",\"cheek_right\",\"chin\"]");
     assertThat(schemas.get("Disease").get("properties").get("labelEn").get("enum").toString())
         .isEqualTo("[\"psoriasis\",\"atopic\",\"acne\",\"normal\",\"rosacea\",\"seborrheic\"]");
 

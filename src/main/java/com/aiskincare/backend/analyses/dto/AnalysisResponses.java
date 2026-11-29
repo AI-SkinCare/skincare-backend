@@ -9,7 +9,12 @@ import com.aiskincare.backend.analyses.SkinReferenceScores;
 import com.aiskincare.backend.common.enums.AnalysisStatus;
 import com.aiskincare.backend.common.enums.Concern;
 import com.aiskincare.backend.common.enums.DiseaseLabel;
+import com.aiskincare.backend.common.enums.MeasurementGrade;
+import com.aiskincare.backend.common.enums.MeasurementRoi;
+import com.aiskincare.backend.common.enums.MeasurementStatus;
+import com.aiskincare.backend.common.enums.MeasurementUnavailableReason;
 import com.aiskincare.backend.common.enums.RecommendationStatus;
+import com.aiskincare.backend.common.enums.SkinMetric;
 import com.aiskincare.backend.common.enums.SkinType;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -81,7 +86,57 @@ public final class AnalysisResponses {
           Generation generation,
       @JsonInclude(JsonInclude.Include.NON_NULL)
           @Schema(description = "사진에서 직접 확인한 각질과 설문을 바탕으로 계산한 100점 기준 참고 점수")
-          SkinReferenceScores skinScores) {}
+          SkinReferenceScores skinScores,
+      @Schema(nullable = true, description = "피부 상태 측정(추가기획 1.4). 이 기능 전에 만든 분석만 null — 앱은 섹션을 숨긴다")
+          Measurement measurement) {}
+
+  /** 지표 한 줄. 막대 길이·등급은 score(좋은 방향) 기준 */
+  public record MetricScore(
+      SkinMetric metric,
+      @Schema(example = "38", description = "원래 측정값 0–100 (AI 0–1 × 100 사사오입)") int value,
+      @Schema(example = "62", description = "좋은 방향 점수. lowerIsBetter면 100 − value") int score,
+      MeasurementGrade grade,
+      @Schema(description = "색소침착·모공은 true — 앱은 \"측정값 NN · 낮을수록 좋아요\" 표시") boolean lowerIsBetter) {}
+
+  public record RoiScore(
+      MeasurementRoi roi,
+      @Schema(example = "61") int overallScore,
+      MeasurementGrade grade,
+      @Schema(description = "moisture·elasticity·pigmentation·pore 순서 4개")
+          List<MetricScore> summary) {}
+
+  /**
+   * 추가기획 1.4 — 객체가 있으면 키는 항상 모두 있다(값만 null 또는 []). 분석 status와 무관하게 접수 순간부터 같은 값이고 폴링 중에 바뀌지 않는다.
+   * 점수·등급은 서버가 계산한다.
+   */
+  public record Measurement(
+      MeasurementStatus status,
+      @Schema(description = "AI stub 값이면 true — \"데모 값\" 배지 필수, 비교 대상 제외") boolean isDemo,
+      @Schema(
+              nullable = true,
+              example = "63",
+              description = "summary[].score 4개 평균(사사오입). measured가 아니면 null")
+          Integer overallScore,
+      @Schema(nullable = true, description = "70–100 good, 40–69 normal, 0–39 care")
+          MeasurementGrade grade,
+      @Schema(description = "항상 moisture·elasticity·pigmentation·pore 순서 4개. measured가 아니면 []")
+          List<MetricScore> summary,
+      @Schema(
+              description =
+                  "검출된 부위만 forehead·glabella·cheek_left·cheek_right·chin 순서. 데모 값이면 [] 일 수 있음")
+          List<RoiScore> byRoi,
+      @Schema(nullable = true, description = "운영 기록용, 화면 비표시") Double confidence,
+      @Schema(nullable = true, example = "skin_reg_v1", description = "운영 기록용, 화면 비표시")
+          String modelVersion,
+      @Schema(nullable = true, description = "unavailable·not_supported일 때만")
+          MeasurementUnavailableReason unavailableReason) {}
+
+  /** 이력 목록용 요약 (summary·byRoi 제외) */
+  public record MeasurementSummary(
+      MeasurementStatus status,
+      boolean isDemo,
+      @Schema(nullable = true, example = "63") Integer overallScore,
+      @Schema(nullable = true) MeasurementGrade grade) {}
 
   public record ListItem(
       @Schema(example = ULID_EXAMPLE) String analysisId,
@@ -92,7 +147,9 @@ public final class AnalysisResponses {
       @Schema(description = "COMPLETED면 추천 고민 코드, 아니면 []") List<Concern> concerns,
       @JsonInclude(JsonInclude.Include.NON_NULL)
           @Schema(description = "피부 종합 참고 점수", minimum = "0", maximum = "100")
-          Integer skinConditionScore) {}
+          Integer skinConditionScore,
+      @Schema(nullable = true, description = "피부 상태 측정 요약. 측정 행이 없는 구버전 분석은 null")
+          MeasurementSummary measurement) {}
 
   public record PageInfo(
       @Schema(example = "1") int page,

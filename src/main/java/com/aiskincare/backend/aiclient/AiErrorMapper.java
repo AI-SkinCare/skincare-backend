@@ -1,5 +1,6 @@
 package com.aiskincare.backend.aiclient;
 
+import com.aiskincare.backend.common.enums.MeasurementUnavailableReason;
 import com.aiskincare.backend.common.error.ErrorCode;
 import org.slf4j.event.Level;
 
@@ -22,6 +23,11 @@ import org.slf4j.event.Level;
  * </pre>
  *
  * 사용자 사진 문제(E2xxx)는 INFO, AI·연결 문제는 WARN, 백엔드·계약 문제는 ERROR로 남긴다.
+ *
+ * <p>피부 측정(/infer/skin-metrics, 추가기획 1.5)은 실패해도 분석을 막지 않는다 — 오류 코드 대신
+ * measurement.unavailableReason으로 남긴다: timeout → timeout, invalid_response →
+ * invalid_response(ERROR), 그 밖 → ai_error. 연결 오류만 즉시 1회 재시도한다(분류와 같음). 401·422 E4002는 백엔드 설정·변환 문제라
+ * ERROR.
  */
 public final class AiErrorMapper {
   private AiErrorMapper() {}
@@ -29,6 +35,8 @@ public final class AiErrorMapper {
   public record ClassifyFailure(ErrorCode code, Level logLevel, String message) {}
 
   public record RecommendFailure(ErrorCode code, Level logLevel) {}
+
+  public record SkinMetricsFailure(MeasurementUnavailableReason reason, Level logLevel) {}
 
   private static final ClassifyFailure INTERNAL =
       new ClassifyFailure(ErrorCode.E4001, Level.ERROR, null);
@@ -99,5 +107,21 @@ public final class AiErrorMapper {
   public static boolean recommendRetryable(AiError error) {
     return error.kind() == AiError.Kind.CONNECTION
         || (error.kind() == AiError.Kind.HTTP && Integer.valueOf(503).equals(error.status()));
+  }
+
+  public static SkinMetricsFailure skinMetrics(AiError error) {
+    return switch (error.kind()) {
+      case TIMEOUT -> new SkinMetricsFailure(MeasurementUnavailableReason.TIMEOUT, Level.WARN);
+      case INVALID_RESPONSE ->
+          new SkinMetricsFailure(MeasurementUnavailableReason.INVALID_RESPONSE, Level.ERROR);
+      case CONNECTION -> new SkinMetricsFailure(MeasurementUnavailableReason.AI_ERROR, Level.WARN);
+      case HTTP -> {
+        boolean ours =
+            Integer.valueOf(401).equals(error.status())
+                || (Integer.valueOf(422).equals(error.status()) && "E4002".equals(error.code()));
+        yield new SkinMetricsFailure(
+            MeasurementUnavailableReason.AI_ERROR, ours ? Level.ERROR : Level.WARN);
+      }
+    };
   }
 }

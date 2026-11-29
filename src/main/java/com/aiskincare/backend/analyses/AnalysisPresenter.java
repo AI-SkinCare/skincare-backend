@@ -1,7 +1,9 @@
 package com.aiskincare.backend.analyses;
 
 import com.aiskincare.backend.aiclient.AiModels.DiseaseResult;
+import com.aiskincare.backend.aiclient.AiModels.SkinMetricsResult;
 import com.aiskincare.backend.analyses.AnalysisRepository.ListRow;
+import com.aiskincare.backend.analyses.AnalysisRepository.MeasurementSummaryRow;
 import com.aiskincare.backend.analyses.AnalysisRows.AnalysisRow;
 import com.aiskincare.backend.analyses.AnalysisRows.RecommendationRow;
 import com.aiskincare.backend.analyses.dto.AnalysisResponses.AnalysisError;
@@ -9,12 +11,21 @@ import com.aiskincare.backend.analyses.dto.AnalysisResponses.AnalysisView;
 import com.aiskincare.backend.analyses.dto.AnalysisResponses.CodeLabel;
 import com.aiskincare.backend.analyses.dto.AnalysisResponses.Disease;
 import com.aiskincare.backend.analyses.dto.AnalysisResponses.ListItem;
+import com.aiskincare.backend.analyses.dto.AnalysisResponses.Measurement;
+import com.aiskincare.backend.analyses.dto.AnalysisResponses.MeasurementSummary;
+import com.aiskincare.backend.analyses.dto.AnalysisResponses.MetricScore;
 import com.aiskincare.backend.analyses.dto.AnalysisResponses.Recommendation;
+import com.aiskincare.backend.analyses.dto.AnalysisResponses.RoiScore;
 import com.aiskincare.backend.common.enums.AnalysisStatus;
+import com.aiskincare.backend.common.enums.MeasurementRoi;
+import com.aiskincare.backend.common.enums.MeasurementStatus;
 import com.aiskincare.backend.common.enums.RecommendationStatus;
+import com.aiskincare.backend.common.enums.SkinMetric;
 import com.aiskincare.backend.common.error.ErrorCode;
 import com.aiskincare.backend.common.util.TimeUtil;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * DB 행 → API 응답 (TRD §10.2·10.4, §11.1 상태 표). 분류는 상태와 무관하게 항상, recommendationStatus·guidance는
@@ -82,6 +93,15 @@ public final class AnalysisPresenter {
       NormalizedSurvey survey,
       RecommendationRow recommendation,
       QueueInfo queue) {
+    return view(analysis, survey, recommendation, queue, null);
+  }
+
+  public static AnalysisView view(
+      AnalysisRow analysis,
+      NormalizedSurvey survey,
+      RecommendationRow recommendation,
+      QueueInfo queue,
+      SkinMeasurement measurement) {
     boolean queued = analysis.status() == AnalysisStatus.QUEUED;
     return new AnalysisView(
         analysis.id(),
@@ -97,7 +117,56 @@ public final class AnalysisPresenter {
         TimeUtil.toIsoUtc(analysis.completedAt()),
         survey,
         finished(analysis) ? analysis.generation() : null,
-        SkinReferenceScores.from(survey));
+        SkinReferenceScores.from(survey),
+        measurement(measurement));
+  }
+
+  /** 추가기획 1.4 — 저장한 AI 원본으로 점수·등급을 계산한다. 행이 없으면(구버전) null */
+  static Measurement measurement(SkinMeasurement m) {
+    if (m == null) return null;
+    if (!m.measured()) {
+      return new Measurement(
+          m.status(), false, null, null, List.of(), List.of(), null, null, m.unavailableReason());
+    }
+    List<RoiScore> byRoi = new ArrayList<>();
+    for (MeasurementRoi roi : MeasurementRoi.values()) {
+      Map<String, Double> raw = m.metrics().get(roi.code());
+      if (raw == null) continue;
+      int overall = MeasurementScores.overallOfRaw(raw);
+      byRoi.add(new RoiScore(roi, overall, MeasurementScores.grade(overall), summary(raw)));
+    }
+    return new Measurement(
+        m.status(),
+        m.demo(),
+        m.overallScore(),
+        MeasurementScores.grade(m.overallScore()),
+        summary(m.metrics().get(SkinMetricsResult.FULL_FACE)),
+        byRoi,
+        m.confidence(),
+        m.modelVersion(),
+        null);
+  }
+
+  private static List<MetricScore> summary(Map<String, Double> raw) {
+    List<MetricScore> out = new ArrayList<>();
+    for (SkinMetric metric : SkinMetric.values()) {
+      int value = MeasurementScores.value(raw.get(metric.code()));
+      int score = MeasurementScores.score(metric, value);
+      out.add(
+          new MetricScore(
+              metric, value, score, MeasurementScores.grade(score), metric.lowerIsBetter()));
+    }
+    return out;
+  }
+
+  private static MeasurementSummary measurementSummary(MeasurementSummaryRow row) {
+    if (row == null) return null;
+    Integer overall = row.status() == MeasurementStatus.MEASURED ? row.overallScore() : null;
+    return new MeasurementSummary(
+        row.status(),
+        row.status() == MeasurementStatus.MEASURED && row.demo(),
+        overall,
+        overall == null ? null : MeasurementScores.grade(overall));
   }
 
   public static ListItem listItem(ListRow row) {
@@ -109,6 +178,7 @@ public final class AnalysisPresenter {
         recommendationStatus(analysis),
         disease(analysis.disease(), false),
         row.concerns(),
-        row.skinConditionScore());
+        row.skinConditionScore(),
+        measurementSummary(row.measurement()));
   }
 }

@@ -33,6 +33,7 @@ public class AnalysesService {
   private final AiClient ai;
   private final AiHealthService aiHealth;
   private final FixtureScenarioStore scenarios;
+  private final SkinMeasurer measurer;
   private final TransactionTemplate tx;
 
   public AnalysesService(
@@ -41,23 +42,34 @@ public class AnalysesService {
       AiClient ai,
       AiHealthService aiHealth,
       FixtureScenarioStore scenarios,
+      SkinMeasurer measurer,
       TransactionTemplate tx) {
     this.analyses = analyses;
     this.queue = queue;
     this.ai = ai;
     this.aiHealth = aiHealth;
     this.scenarios = scenarios;
+    this.measurer = measurer;
     this.tx = tx;
   }
 
   /**
    * TRD §10.1 처리 순서 7–11: AI 분류 → 버퍼 해제 → 트랜잭션 저장(QUEUED) → 202. 분류가 실패하면 분석 행을 만들지 않는다. 불확실한 분류도
-   * 일단 접수한다 — 보류는 워커가 받은 AI 응답으로 확정한다(개정 B.1).
+   * 일단 접수한다 — 보류는 워커가 받은 AI 응답으로 확정한다(개정 B.1). 피부 측정(추가기획 1.5)은 분류와 병렬로 부르고, 실패해도 unavailable로 저장하고
+   * 접수를 계속한다.
    */
   public AnalysisView create(long userId, Submission submission, AiCallContext ctx) {
     long started = System.nanoTime();
-    DiseaseResult disease = classify(submission, ctx);
+    SkinMeasurer.Pending measuring = measurer.start(submission, ctx);
+    DiseaseResult disease;
+    try {
+      disease = classify(submission, ctx);
+    } catch (RuntimeException e) {
+      measuring.cancel();
+      throw e;
+    }
     int classifyMs = (int) ((System.nanoTime() - started) / 1_000_000);
+    SkinMeasurement measurement = measuring.await();
 
     String analysisId = Ulid.generate();
     // 워커가 커밋 직후 집어 갈 수 있으므로 시나리오를 먼저 기억한다
@@ -67,16 +79,18 @@ public class AnalysesService {
           status -> {
             analyses.insertAnalysis(analysisId, userId, disease, classifyMs);
             analyses.insertSurvey(analysisId, submission.survey());
+            analyses.insertMeasurement(analysisId, measurement);
           });
     } catch (RuntimeException e) {
       scenarios.forget(analysisId);
       throw e;
     }
-    // 분류 라벨·점수는 로그에 남기지 않는다 (TRD §7.6)
+    // 분류 라벨·점수와 측정값은 로그에 남기지 않는다 (TRD §7.6)
     log.atInfo()
         .addKeyValue("analysisId", analysisId)
         .addKeyValue("uncertain", disease.uncertain())
         .addKeyValue("classifyMs", classifyMs)
+        .addKeyValue("measurement", measurement.status().code())
         .log("analysis_created");
     return findOne(userId, analysisId);
   }
@@ -92,7 +106,8 @@ public class AnalysesService {
             : null;
     QueueInfo queueInfo =
         analysis.status() == AnalysisStatus.QUEUED ? queueInfo(analysisId) : QueueInfo.NONE;
-    return AnalysisPresenter.view(analysis, survey, recommendation, queueInfo);
+    var measurement = analyses.measurement(analysisId).orElse(null);
+    return AnalysisPresenter.view(analysis, survey, recommendation, queueInfo, measurement);
   }
 
   /**

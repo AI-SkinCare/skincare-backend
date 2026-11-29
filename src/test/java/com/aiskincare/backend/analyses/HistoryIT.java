@@ -54,7 +54,15 @@ class HistoryIT extends IntegrationTestBase {
     first.propertyNames().forEach(keys::add);
     assertThat(keys)
         .containsExactly(
-            "analysisId", "createdAt", "status", "recommendationStatus", "disease", "concerns");
+            "analysisId",
+            "createdAt",
+            "status",
+            "recommendationStatus",
+            "disease",
+            "concerns",
+            "measurement");
+    // 시드는 이 기능 전 행과 같다 — 측정 행이 없다
+    assertThat(first.get("measurement").isNull()).isTrue();
     assertThat(first.get("createdAt").stringValue()).endsWith("Z");
     assertThat(first.get("status").stringValue()).isEqualTo("COMPLETED");
     assertThat(first.get("recommendationStatus").stringValue()).isEqualTo("generated");

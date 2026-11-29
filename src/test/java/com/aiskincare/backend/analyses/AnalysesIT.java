@@ -124,7 +124,8 @@ class AnalysesIT extends IntegrationTestBase {
     assertThat(data.get("createdAt").stringValue())
         .matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$");
     assertThat(data.get("completedAt").isNull()).isTrue();
-    assertThat(data.has("measurement")).isFalse();
+    // 추가기획 1.4: 측정을 분류 옆에 다시 더했다 — 접수 순간부터 들어 있다
+    assertThat(data.get("measurement").get("status").stringValue()).isEqualTo("measured");
     assertThat(data.has("deviceType")).isFalse();
     assertThat(data.get("survey"))
         .isEqualTo(TestHttp.json().valueToTree(Factories.defaultSurvey()));

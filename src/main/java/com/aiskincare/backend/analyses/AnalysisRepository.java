@@ -5,11 +5,14 @@ import com.aiskincare.backend.aiclient.AiModels.Explanation;
 import com.aiskincare.backend.aiclient.AiModels.Generation;
 import com.aiskincare.backend.aiclient.AiModels.Ingredient;
 import com.aiskincare.backend.aiclient.AiModels.RoutineStep;
+import com.aiskincare.backend.aiclient.AiModels.SkinMetricsResult;
 import com.aiskincare.backend.analyses.AnalysisRows.AnalysisRow;
 import com.aiskincare.backend.analyses.AnalysisRows.RecommendationRow;
 import com.aiskincare.backend.common.enums.AnalysisStatus;
 import com.aiskincare.backend.common.enums.Concern;
 import com.aiskincare.backend.common.enums.DiseaseLabel;
+import com.aiskincare.backend.common.enums.MeasurementStatus;
+import com.aiskincare.backend.common.enums.MeasurementUnavailableReason;
 import com.aiskincare.backend.common.enums.RecommendationStatus;
 import com.aiskincare.backend.common.enums.SkinType;
 import java.sql.ResultSet;
@@ -103,7 +106,71 @@ public class AnalysisRepository {
         .update();
   }
 
+  public void insertMeasurement(String analysisId, SkinMeasurement m) {
+    jdbc.sql(
+            """
+            INSERT INTO analysis_measurements (analysis_id, status, unavailable_reason, is_demo,
+                                               confidence, calibration_applied, model_version,
+                                               inference_ms, metrics, overall_score)
+            VALUES (:id, :status, :reason, :demo, :confidence, :calibration, :model, :inferenceMs,
+                    CAST(:metrics AS jsonb), :overall)
+            """)
+        .param("id", analysisId)
+        .param("status", m.status().code())
+        .param("reason", m.unavailableReason() == null ? null : m.unavailableReason().code())
+        .param("demo", m.demo())
+        .param("confidence", m.confidence())
+        .param("calibration", m.calibrationApplied())
+        .param("model", m.modelVersion())
+        .param("inferenceMs", m.inferenceMs())
+        .param("metrics", m.metrics() == null ? null : json.writeValueAsString(m.metrics()))
+        .param("overall", m.overallScore())
+        .update();
+  }
+
   // ── 조회 ──
+
+  /** 이 기능 전에 만든 분석은 행이 없다 → 빈 값 (API measurement: null) */
+  public Optional<SkinMeasurement> measurement(String analysisId) {
+    return jdbc.sql(
+            """
+            SELECT status, unavailable_reason, is_demo, confidence, calibration_applied,
+                   model_version, inference_ms, metrics, overall_score
+            FROM analysis_measurements WHERE analysis_id = :id
+            """)
+        .param("id", analysisId)
+        .query(this::mapMeasurement)
+        .optional();
+  }
+
+  SkinMeasurement mapMeasurement(ResultSet rs, int row) throws SQLException {
+    String metrics = rs.getString("metrics");
+    return new SkinMeasurement(
+        MeasurementStatus.fromCode(rs.getString("status")),
+        MeasurementUnavailableReason.fromCode(rs.getString("unavailable_reason")),
+        rs.getBoolean("is_demo"),
+        rs.getObject("confidence", Double.class),
+        rs.getObject("calibration_applied", Boolean.class),
+        rs.getString("model_version"),
+        rs.getObject("inference_ms", Integer.class),
+        metrics == null ? null : rawMetrics(metrics),
+        rs.getObject("overall_score", Integer.class));
+  }
+
+  /** JSONB는 키 순서를 보존하지 않는다 → AI 부위·지표 순서로 다시 놓는다 */
+  private Map<String, Map<String, Double>> rawMetrics(String value) {
+    Map<String, Map<String, Double>> stored =
+        json.readValue(value, new TypeReference<Map<String, Map<String, Double>>>() {});
+    Map<String, Map<String, Double>> ordered = new LinkedHashMap<>();
+    for (String roi : SkinMetricsResult.ROIS) {
+      Map<String, Double> metrics = stored.get(roi);
+      if (metrics == null) continue;
+      Map<String, Double> sorted = new LinkedHashMap<>();
+      for (String metric : SkinMetricsResult.METRICS) sorted.put(metric, metrics.get(metric));
+      ordered.put(roi, Collections.unmodifiableMap(sorted));
+    }
+    return Collections.unmodifiableMap(ordered);
+  }
 
   /** 없거나 남의 것이면 빈 값 (IDOR) */
   public Optional<AnalysisRow> findOwned(String id, long userId) {
@@ -166,7 +233,19 @@ public class AnalysisRepository {
   }
 
   /** 이력 한 줄 (TRD §10.4) — concerns는 추천 완료(COMPLETED) 시에만 */
-  public record ListRow(AnalysisRow analysis, List<Concern> concerns, Integer skinConditionScore) {}
+  public record ListRow(
+      AnalysisRow analysis,
+      List<Concern> concerns,
+      Integer skinConditionScore,
+      MeasurementSummaryRow measurement) {
+    public ListRow(AnalysisRow analysis, List<Concern> concerns, Integer skinConditionScore) {
+      this(analysis, concerns, skinConditionScore, null);
+    }
+  }
+
+  /** 이력용 측정 요약 — 측정 행이 없는 구버전 분석은 null */
+  public record MeasurementSummaryRow(
+      MeasurementStatus status, boolean demo, Integer overallScore) {}
 
   public List<ListRow> list(long userId, int page, int size) {
     String columns =
@@ -184,9 +263,12 @@ public class AnalysisRepository {
                 , s.payload #>> '{skinCheck,visibleFlakes}' AS score_flakes
                 , s.payload #>> '{skinCheck,tightness}' AS score_tightness
                 , s.payload #>> '{symptomProfile,itch}' AS score_itch
+                , m.status AS measurement_status, m.is_demo AS measurement_demo
+                , m.overall_score AS measurement_overall
                 FROM analyses a
                 LEFT JOIN recommendations r ON r.analysis_id = a.id AND a.status = 'COMPLETED'
                 LEFT JOIN surveys s ON s.analysis_id = a.id
+                LEFT JOIN analysis_measurements m ON m.analysis_id = a.id
                 WHERE a.user_id = :userId
                 ORDER BY a.created_at DESC, a.id DESC
                 LIMIT :size OFFSET :offset
@@ -197,13 +279,20 @@ public class AnalysisRepository {
         .query(
             (rs, i) -> {
               String concerns = rs.getString("rec_concerns");
+              String measurement = rs.getString("measurement_status");
               return new ListRow(
                   mapAnalysis(rs, i),
                   concerns == null ? List.of() : concerns(concerns),
                   SkinReferenceScores.overallPoints(
                       rs.getString("score_flakes"),
                       rs.getString("score_tightness"),
-                      rs.getString("score_itch")));
+                      rs.getString("score_itch")),
+                  measurement == null
+                      ? null
+                      : new MeasurementSummaryRow(
+                          MeasurementStatus.fromCode(measurement),
+                          rs.getBoolean("measurement_demo"),
+                          rs.getObject("measurement_overall", Integer.class)));
             })
         .list();
   }

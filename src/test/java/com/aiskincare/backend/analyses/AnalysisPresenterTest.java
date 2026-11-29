@@ -272,7 +272,9 @@ class AnalysisPresenterTest {
             "createdAt",
             "completedAt",
             "survey",
-            "generation");
+            "generation",
+            "measurement");
+    assertThat(node.get("measurement").isNull()).isTrue();
     assertThat(node.get("status").asString()).isEqualTo("WITHHELD");
     assertThat(node.get("recommendationStatus").asString()).isEqualTo("no_concern");
     assertThat(node.get("recommendation").isNull()).isTrue();
