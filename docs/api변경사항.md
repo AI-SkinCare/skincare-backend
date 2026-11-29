@@ -2,9 +2,9 @@
 
 백엔드 API(`/api/v1`)를 한곳에서 확인하는 문서입니다. **1절은 현재 API 전체**, **2절은 이전과 달라진 점**, **3절은 앱에서 할 일**입니다.
 
-- 현재 기준: 2026-11-29, `develop` (10-16 분류·추천 전환 이후 11-12 품질 보류·생성 출처, 11-13 Grad-CAM, 11-17 증상 설문, 11-18 Android, 11-23 fixture `quality-rejected`, 11-24 측면 사진·피부 자료 검색·성분 출처까지 반영)
+- 현재 기준: 2026-11-29, `develop` (10-16 분류·추천 전환 이후 11-12 품질 보류·생성 출처, 11-13 Grad-CAM, 11-17 증상 설문, 11-18 Android, 11-23 fixture `quality-rejected`, 11-24 측면 사진·피부 자료 검색·성분 출처, 11-29 피부 상태 측정·이전 측정과 비교까지 반영)
 - 실제 동작 기준: Swagger `/api/docs` (JSON `/api/docs-json`)
-- 상세 규칙: [TRD](TRD.md) §7·§9–§14, 앱 연동 규칙: [ios-integration.md](ios-integration.md), 추가 계약: [추천 보류·출처](ai-generation-contract.md), [Grad-CAM](gradcam-contract.md)
+- 상세 규칙: [TRD](TRD.md) §7·§9–§14, 앱 연동 규칙: [ios-integration.md](ios-integration.md), 추가 계약: [추천 보류·출처](ai-generation-contract.md), [Grad-CAM](gradcam-contract.md), 피부 상태 측정 기획·화면: skincare-docs `docs/추가기획_20261129.md`
 - 팀 공식 명세 SC-03(`skincare-ai/docs/project/03-api-spec.md`)은 아직 10-16 전환 전 내용입니다
 - 다음에 API가 바뀌면 1절을 고치고, 2절 맨 위에 날짜별로 변경 내용을 추가합니다
 
@@ -24,14 +24,14 @@
 | 4 | POST | `/auth/logout` | 필요 | 204 | 로그아웃 (리프레시 토큰 폐기) | — |
 | 5 | GET | `/users/me` | 필요 | 200 | 내 정보 | — |
 | 6 | DELETE | `/users/me` | 필요 | 204 | 탈퇴 (모든 데이터 즉시 삭제) | — |
-| 7 | POST | `/analyses` | 필요 | 202 | 사진 + 설문 제출 → 이미지 분류 → 추천 대기열 등록 | 설문 `avoidIngredients`(11-12)·`symptomProfile`(11-17)·`captureView`(11-24), 응답 `generation`(11-12)·`disease.explanation`(11-13)·`ingredients[].evidence`(11-24) |
-| 8 | GET | `/analyses` | 필요 | 200 | 이력 목록 (최신순) | `recommendationStatus`에 `quality_rejected`(11-12). 이력의 `disease.explanation`은 항상 `null` |
+| 7 | POST | `/analyses` | 필요 | 202 | 사진 + 설문 제출 → 이미지 분류 → 추천 대기열 등록 | 설문 `avoidIngredients`(11-12)·`symptomProfile`(11-17)·`captureView`(11-24), 응답 `generation`(11-12)·`disease.explanation`(11-13)·`ingredients[].evidence`(11-24)·`measurement`(11-29) |
+| 8 | GET | `/analyses` | 필요 | 200 | 이력 목록 (최신순) | `recommendationStatus`에 `quality_rejected`(11-12). 이력의 `disease.explanation`은 항상 `null`. `measurement` 요약(11-29) |
 | 9 | GET | `/analyses/{id}` | 필요 | 200 | 결과·진행 상태 (분류 + 추천 또는 보류) | 7번 응답과 같음 |
-| 10 | POST | `/analyses/{id}/recommendation/retry` | 필요 | 202 | 실패한 추천 재요청 | 7번 응답과 같음 (설명을 다시 만들지 않음) |
+| 10 | POST | `/analyses/{id}/recommendation/retry` | 필요 | 202 | 실패한 추천 재요청 | 7번 응답과 같음 (설명·측정을 다시 만들지 않음) |
 | 11 | DELETE | `/analyses/{id}` | 필요 | 204 | 이력 삭제 | — |
 | 12 | GET | `/system/status` | 없음 | 200 | AI 가용 여부·대기열 상태 | `sideCaptureAvailable`(11-24) |
 | 13 | POST | `/knowledge/search` | 필요 | 200 | 피부 자료 검색 (출처 포함) | **신규**(11-24) |
-| — | GET | ~~`/analyses/{id}/trend`~~ | — | — | 직전 분석 대비 변화 | 10-16 **삭제** |
+| 14 | GET | `/analyses/{id}/trend` | 필요 | 200 | 이전 측정과 비교 | 10-16 삭제 → 11-29 **다시 추가**(응답 형태 새로 정함) |
 
 ### 1.2 공통 규칙
 
@@ -122,8 +122,9 @@
 
 #### 8) `GET /analyses?page=1&size=20`
 - 응답 200: `{ items: [ListItem], page: { page, size, totalItems, totalPages } }`
-- `ListItem`: `{ analysisId, createdAt, status, recommendationStatus, disease, concerns }`
+- `ListItem`: `{ analysisId, createdAt, status, recommendationStatus, disease, concerns, measurement }`
   - `concerns`: COMPLETED면 추천 고민 코드, 아니면 `[]`
+  - `measurement`(11-29): 요약 `{ status, isDemo, overallScore, grade }`만. `summary`·`byRoi`는 상세(9번)에서 받습니다. 측정 행이 없는 구버전 분석은 `null`
   - `disease.explanation`: 전송량을 줄이려고 이력에서는 항상 `null`. 히트맵은 상세(9번)에서 받습니다
 - 오류: 422 E4002(page < 1, size가 1–50 밖)
 
@@ -132,7 +133,7 @@
 - 오류: 404 E4003(없음·남의 것·ULID 형식 아님)
 
 #### 10) `POST /analyses/{id}/recommendation/retry`
-- FAILED 분석만 됩니다. 저장된 분류로 추천만 다시 만들고, 사진을 다시 올리지 않습니다. Grad-CAM 설명도 다시 만들지 않습니다
+- FAILED 분석만 됩니다. 저장된 분류로 추천만 다시 만들고, 사진을 다시 올리지 않습니다. Grad-CAM 설명과 피부 상태 측정도 다시 만들지 않고 저장값을 돌려줍니다
 - 응답 202: `AnalysisView`
 - 오류: 409 E4005(FAILED가 아님 — WITHHELD·COMPLETED 포함), 404 E4003, 429 E4004, 503 E3003
 
@@ -166,6 +167,27 @@
 
 - 검색 결과는 참고 자료입니다. 개인 진단이나 성분 효능 판정으로 표시하지 않습니다. 검색어는 서버에 저장하지 않습니다
 - 오류: 401 E1001(로그인 필요), 422 E4002(검색어 길이·kind), 503 E3001(AI 연결 실패·응답 지연), 500 E4001(AI 응답 형식 위반)
+
+#### 14) `GET /analyses/{id}/trend` — 이전 측정과 비교 (11-29)
+- `{id}` 분석과, 같은 사용자의 **그보다 앞선 분석 중 비교할 수 있는 가장 최근 것**을 비교합니다. 비교 조건: `measurement.status = measured`, `isDemo = false`, 촬영 구도(`captureView`, 없으면 `front`)가 같음
+- 응답 200 (비교할 수 없어도 200)
+  ```json
+  {
+    "comparable": true, "reason": null,
+    "current":  { "analysisId": "01J9…", "createdAt": "2026-10-15T09:12:33Z", "overallScore": 63,
+                  "scores": { "moisture": 61, "elasticity": 74, "pigmentation": 62, "pore": 55 } },
+    "previous": { "analysisId": "01J8…", "createdAt": "2026-09-28T08:01:10Z", "overallScore": 60,
+                  "scores": { "moisture": 54, "elasticity": 72, "pigmentation": 60, "pore": 53 } },
+    "delta":    { "overallScore": 3, "moisture": 7, "elasticity": 2, "pigmentation": 2, "pore": 2 }
+  }
+  ```
+  | 필드 | 설명 |
+  |---|---|
+  | `comparable` | `false`면 `previous`·`delta`가 `null`. 앱은 "이전 측정과 비교" 링크를 숨김 |
+  | `reason` | `comparable=false`일 때: `no_previous`(`current`는 있음) · `current_not_measured`·`current_is_demo`(`current`도 `null`) |
+  | `scores` | 좋은 방향 점수(`measurement.summary[].score`) |
+  | `delta` | `current − previous`의 **좋은 방향 점수 차이** — 양수 = 좋아짐. 10-16 전 명세(원래 값 차이, 색소침착·모공은 음수가 좋아짐)와 다릅니다 |
+- 오류: 404 E4003(없음·남의 것·ULID 형식 아님), 401 E1001
 
 ### 1.4 분석 응답 `AnalysisView`
 
@@ -294,6 +316,39 @@
 - `reasoning`은 생성된 설명이지 임상 검증 결과가 아닙니다. `filtered`는 화면에 표시하지 않습니다
 - 추천 `modelVersion`은 최대 160자입니다
 
+**피부 상태 측정 (`measurement`, 11-29)** — 분류를 대체하지 않고 옆에 더하는 별도 모델의 결과입니다. 접수(202) 순간부터 들어 있고 분석 `status`와 무관하며 폴링 중에 바뀌지 않습니다. 측정이 실패해도 분류·추천은 그대로 진행합니다.
+
+```json
+"measurement": {
+  "status": "measured", "isDemo": false, "overallScore": 63, "grade": "normal",
+  "summary": [
+    { "metric": "moisture",     "value": 61, "score": 61, "grade": "normal", "lowerIsBetter": false },
+    { "metric": "elasticity",   "value": 74, "score": 74, "grade": "good",   "lowerIsBetter": false },
+    { "metric": "pigmentation", "value": 38, "score": 62, "grade": "normal", "lowerIsBetter": true },
+    { "metric": "pore",         "value": 45, "score": 55, "grade": "normal", "lowerIsBetter": true }
+  ],
+  "byRoi": [ { "roi": "forehead", "overallScore": 61, "grade": "normal", "summary": [ … 4개 … ] } ],
+  "confidence": 0.87, "modelVersion": "skin_reg_v1", "unavailableReason": null
+}
+```
+
+| 필드 | 설명 |
+|---|---|
+| `measurement` | `null`은 이 기능 전에 만든 분석뿐. 객체가 있으면 아래 키가 **항상 모두** 있음(값만 `null`·`[]`) |
+| `status` | `measured` · `unavailable`(AI 오류·시간 초과·형식 위반) · `not_supported`(측면 사진) |
+| `isDemo` | AI 측정 모델이 stub이면 `true` — "데모 값" 배지 필수, 비교 대상 제외. 지금 AI 서버는 stub입니다 |
+| `overallScore`·`grade` | `summary[].score` 4개 평균(사사오입)과 등급. `measured`가 아니면 `null` |
+| `summary` | 항상 `moisture` → `elasticity` → `pigmentation` → `pore` 4개. `measured`가 아니면 `[]` |
+| `summary[].value` / `score` | 원래 측정값 0–100(AI 0–1 × 100 사사오입) / 좋은 방향 점수(`lowerIsBetter`면 `100 − value`). 막대 길이·등급은 `score` |
+| `summary[].lowerIsBetter` | 색소침착·모공은 `true` — "측정값 NN · 낮을수록 좋아요" |
+| `byRoi` | 검출된 부위만 `forehead` → `glabella` → `cheek_left` → `cheek_right` → `chin`. 4개 지표가 다 있는 부위만. 데모 값이면 `[]` |
+| `confidence`·`modelVersion` | 운영 기록용, 화면 비표시. `measured`가 아니면 `null` |
+| `unavailableReason` | `ai_error` · `timeout` · `invalid_response` · `side_capture`. `measured`면 `null` |
+
+- 등급: 점수 70–100 `good`(양호), 40–69 `normal`(보통), 0–39 `care`(관리 필요). 점수·등급은 서버가 계산하고 앱은 그대로 그립니다
+- 실패 예: `{ "status": "unavailable", "isDemo": false, "overallScore": null, "grade": null, "summary": [], "byRoi": [], "confidence": null, "modelVersion": null, "unavailableReason": "timeout" }`
+- 측면 사진은 측정하지 않습니다: `status: not_supported`, `unavailableReason: side_capture`
+
 ### 1.5 개발용 fixture (`X-Fixture-Scenario`, production에선 무시)
 
 | 값 | 결과 |
@@ -306,15 +361,28 @@
 | `rec-slow` | 60초 뒤 COMPLETED |
 | `no-face` | 제출 422 E2001 |
 | `ai-down` | 제출 503 E3001 |
+| `measure-real` | `ok`와 같고, 측정만 데모 아님·5개 부위(§1.4 예시 수치, 종합 63) |
+| `measure-fail` | `ok`와 같고, 측정만 `unavailable` / `ai_error` |
 
 fixture 응답에는 Grad-CAM 설명과 성분 출처(`evidence`)가 없습니다. 히트맵·출처 화면은 실제 AI 서버로 확인합니다.
 
 - 측면 사진: fixture는 `sideCaptureAvailable: true`이고, `captureView: side` 제출도 위 표대로 분류합니다
+- 피부 상태 측정: `measure-real`·`measure-fail` 밖의 시나리오는 `measured`·`isDemo: true`(stub 형태, 종합 53). 측면 사진은 `not_supported`
 - 피부 자료 검색: 검색어와 무관하게 kind별로 같은 응답(AI 검색 DB를 실제 실행한 기록)을 돌려줍니다. `ai-down`(서버 설정)이면 503 E3001
 
 ---
 
 ## 2. 이전과 달라진 점
+
+### 2026-11-29 — 피부 상태 측정·이전 측정과 비교 (추가 변경)
+
+기획: skincare-docs `docs/추가기획_20261129.md` 1절. 기존 필드는 그대로이고 구버전 앱은 새 필드를 무시하면 계속 동작합니다.
+
+- 분석 응답(7·9·10번)에 `measurement`, 이력(8번)에 `measurement` 요약을 더했습니다(§1.4). 접수 때 서버가 AI `/infer/skin-metrics`를 분류와 병렬로 한 번 더 부르고, 실패해도 분석은 계속합니다. 재요청은 다시 측정하지 않습니다
+- `GET /analyses/{id}/trend`를 다시 추가했습니다(§1.3 14번). 10-16 전과 응답 형태가 다르고, `delta`는 좋은 방향 점수의 차이입니다(양수 = 좋아짐)
+- fixture `measure-real`·`measure-fail`을 추가했습니다(§1.5)
+- 백엔드: DB V5 `analysis_measurements`(분석 1:1, 삭제 시 함께 삭제), env `AI_SKIN_TIMEOUT_MS`(기본 20000). 측정값·사진은 로그에 남기지 않습니다
+- 추천 입력(`/infer/disease-recommend`)에는 측정값을 보내지 않습니다(1차 범위)
 
 ### 2026-11-29 — 피부 자료 검색 응답 검증·fixture (계약 같음)
 
@@ -489,7 +557,7 @@ AI 검색 응답을 서버가 필드별로 검사하고 https가 아닌 출처�
 
 #### 2.10 삭제된 API·열거형·스키마 (앱 타입 생성 기준)
 
-**삭제된 추이 API** `GET /analyses/{id}/trend` — 이전 응답:
+**삭제된 추이 API** `GET /analyses/{id}/trend` — 11-29에 새 형태로 다시 추가했습니다(§1.3 14번). 10-16 전 응답:
 
 ```json
 {
@@ -519,8 +587,8 @@ AI 검색 응답을 서버가 필드별로 검사하고 https가 아닌 출처�
 | `AnalysisCreated` (POST·재요청 응답) | `AnalysisView` |
 | `AnalysisDetail` (GET 응답) | `AnalysisView` |
 | `ApiEnvelopeAnalysisCreated`, `ApiEnvelopeAnalysisDetail` (봉투) | `ApiEnvelopeAnalysisView` |
-| `Measurement`, `SummaryItem`, `RoiScore` | 삭제 |
-| `AnalysisTrend`, `TrendPoint`, `TrendSummary`, `TrendDelta`, `ApiEnvelopeAnalysisTrend` | 삭제 |
+| `Measurement`, `SummaryItem`, `RoiScore` | 삭제 → 11-29 `Measurement`·`MetricScore`·`RoiScore`·`MeasurementSummary`로 다시 추가 (필드 새로 정함) |
+| `AnalysisTrend`, `TrendPoint`, `TrendSummary`, `TrendDelta`, `ApiEnvelopeAnalysisTrend` | 삭제 → 11-29 `TrendView`·`TrendPoint`·`TrendScores`·`TrendDelta`·`ApiEnvelopeTrendView`로 다시 추가 |
 | — | `Disease` (신규) |
 | `Recommendation` | 이름 같음. `status` 삭제, `inferenceMs` 추가, 필드 자체가 nullable |
 | `ListItem` | 이름 같음. `overallScore`·`isDemo` → `recommendationStatus`·`disease` |
@@ -570,3 +638,4 @@ iOS 앱이 2026-10-17에 반영했습니다(skincare-frontend `docs/patch/02_pip
 
 - [ ] 앱 코드가 skincare-frontend `develop`·`main`에 없습니다(README만). `chore/ios-project-setup`을 `develop`에 올립니다
 - [ ] (선택) 앱 개발 실행 인자 `-FixtureScenario`에 `quality-rejected` 추가 — 품질 보류 화면 확인용
+- [ ] 피부 상태 측정(11-29): `measurement` 디코딩(선택 필드, 구버전 `null`), 결과 리포트 "피부 상태" 섹션, 이력 "피부 점수 NN", "이전 측정과 비교" 화면(`/trend`의 `comparable`로 링크 표시), 목 서버, `-FixtureScenario`에 `measure-real`·`measure-fail` — 화면 기준은 skincare-docs `docs/추가기획_20261129.md` 1.3·1.6

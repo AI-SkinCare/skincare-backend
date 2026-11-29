@@ -27,6 +27,7 @@
 | 2026-11-17 | 사용자 요청: 분류 후보로 검토할 현재 피부 상태를 선택 설문 `survey.symptomProfile`로 접수한다. [설문 계약](#선택-설문-현재-피부-상태)을 따른다. |
 | 2026-11-24 | 김우주: 측면 사진 `survey.captureView`(`front`·`side`) → 측면은 AI `/infer/disease/side`(DINOv2), 측면 모델이 없으면 503 E3001. `/system/status`에 `sideCaptureAvailable`. 피부 자료 검색 `POST /knowledge/search`(§12.8), 추천 성분의 출처 `ingredients[].evidence` 저장(기존 JSONB, 마이그레이션 없음). |
 | 2026-11-29 | §12.8 지식 검색 AI 응답을 필드별 검증(https 출처만, 답변 출처 일치), 분류용 타임아웃·요청 ID 전달, 동기 요청 오류 규칙(§12.5 분류 열). §12.7 fixture: 측면 모델 있음, 지식 검색 kind별 실행 기록. |
+| 2026-11-29 | 피부 상태 측정 다시 추가(skincare-docs `docs/추가기획_20261129.md` 1절) — 분류를 대체하지 않고 옆에 더한다. 접수 때 AI `/infer/skin-metrics`를 분류와 병렬로 부르고(§12.9) 실패해도 분석을 계속한다. DB V5 `analysis_measurements`(§8.1), 응답 `measurement`(§10.2·10.4), 추이 API `GET /analyses/{id}/trend` 새 형태로 다시 추가(§10.6), env `AI_SKIN_TIMEOUT_MS`(§6), fixture `measure-real`·`measure-fail`(§12.7). |
 | 2026-11-23 | §12.7 fixture 시나리오 `quality-rejected` 추가 — skincare-ai의 합성 계약 예시(`quality_rejected.response.example.json`)로 품질 보류 화면을 실제 AI 없이 재현한다. API 계약 변경 없음. |
 | 2026-10-10 | 최초 작성 |
 | 2026-10-10 | [앱 협의] §9 네이티브 앱 리프레시 토큰 본문 전달(`X-Client: ios`) 추가 — SC-03 반영 필요 |
@@ -241,6 +242,7 @@ skincare-backend/
 | `AI_INTERNAL_TOKEN` | 48바이트 난수 | AI 서버와 같은 값. real일 때 필수 |
 | `AI_CLASSIFY_TIMEOUT_MS` | 20000 | 이미지 분류(`/infer/disease`) 읽기 제한 [개정 B.2]. 10/16 `AI_SKIN_TIMEOUT_MS`에서 이름을 바꿨다 |
 | `AI_REC_TIMEOUT_MS` | 130000 | AI 내부 120초보다 길게 [개정 B.2] |
+| `AI_SKIN_TIMEOUT_MS` | 20000 | 피부 상태 측정(`/infer/skin-metrics`, §12.9) 읽기 제한 [11/29]. 10/16 전에는 분류 타임아웃 이름이었고 11/29에 측정용으로 다시 쓴다 |
 | `AI_HEALTH_INTERVAL_MS` | 30000 | |
 | `REC_WORKER_CONCURRENCY` | 1 | **1 외의 값이면 기동 실패** [구현 결정] |
 | `REC_QUEUE_LIMIT` | 10 | QUEUED 건수 상한 (AI 서버 QUEUE_LIMIT과 별개) [개정 B.2] |
@@ -248,7 +250,7 @@ skincare-backend/
 | `ANALYSIS_DAILY_LIMIT` | 20 | KST 00:00 기준. 스테이징 성능 테스트 때 100 |
 | `LOGIN_RATE_PER_MIN` | 10 | IP당, CF-Connecting-IP 기준 |
 | `TRUST_PROXY` | true | `CF-Connecting-IP`가 없을 때 `X-Forwarded-For` 첫 값을 쓸지 |
-| `AI_FIXTURE_SCENARIO` | ok | ok \| uncertain \| no-concern \| quality-rejected \| no-face \| rec-timeout \| rec-slow \| ai-down (§12.7) |
+| `AI_FIXTURE_SCENARIO` | ok | ok \| uncertain \| no-concern \| quality-rejected \| no-face \| rec-timeout \| rec-slow \| ai-down \| measure-real \| measure-fail (§12.7) |
 | `COOKIE_SECURE` | true | [구현 결정] production에선 항상 true. 로컬 HTTP 개발에서만 false 허용 |
 | `LOG_LEVEL` | info | [구현 결정] error \| warn \| info \| debug |
 | `SEED_PASSWORD` | (개발용 값) | [구현 결정] 시드 계정 공통 비밀번호. production에선 시드 자체가 거부됨 |
@@ -438,6 +440,27 @@ CREATE TABLE recommendations (
 
 분류 JSON을 반올림 없이 저장하는 이유: 추천 호출과 재시도 때 분류를 다시 하지 않고 같은 값을 보낸다 [개정 B.2]. AI가 확률 합(±0.001)과 최고 점수·`confidence` 일치(±0.0002)를 검증하므로 값을 바꾸지 않는다 — `disease_confidence`는 DOUBLE PRECISION, 확률은 Jackson이 쓴 숫자 그대로 JSONB에 둔다 [구현 결정].
 
+**피부 상태 측정 (V5, 11/29)** — 분석 1:1. 이 기능 전에 만든 분석은 행이 없고 API는 `measurement: null`을 돌려준다.
+
+```sql
+CREATE TABLE analysis_measurements (
+  analysis_id         CHAR(26)     PRIMARY KEY REFERENCES analyses(id) ON DELETE CASCADE,
+  status              VARCHAR(16)  NOT NULL CHECK (status IN ('measured','unavailable','not_supported')),
+  unavailable_reason  VARCHAR(20)  CHECK (unavailable_reason IN ('ai_error','timeout','invalid_response','side_capture')),
+  is_demo             BOOLEAN      NOT NULL DEFAULT false,   -- AI is_stub
+  confidence          DOUBLE PRECISION CHECK (confidence BETWEEN 0 AND 1),
+  calibration_applied BOOLEAN,
+  model_version       VARCHAR(80),
+  inference_ms        INTEGER,
+  metrics             JSONB,        -- AI 0–1 원본 {부위: {moisture, elasticity, pigmentation, pore}}
+  overall_score       SMALLINT     CHECK (overall_score BETWEEN 0 AND 100),  -- 목록·비교용
+  CHECK ((status = 'measured') = (unavailable_reason IS NULL)),
+  CHECK ((status = 'measured') = (metrics IS NOT NULL AND overall_score IS NOT NULL))
+);
+```
+
+점수·등급은 저장하지 않고 읽을 때 `MeasurementScores`가 원본으로 계산한다(`overall_score`만 목록·비교 쿼리용으로 둔다). `metrics`도 JSONB라 읽은 뒤 AI 부위·지표 순서로 다시 놓는다.
+
 ### 8.2 DB 접근 주의 [구현 결정]
 
 - ORM 없이 `JdbcClient`로 SQL을 쓴다. 행은 record(`AnalysisRows` 등)로 직접 매핑한다.
@@ -454,6 +477,7 @@ CREATE TABLE recommendations (
 - Flyway만 사용. 파일 `src/main/resources/db/migration/V<번호>__<설명>.sql`. **적용된 파일은 고치지 않는다** — 바꿀 것이 있으면 새 번호로 추가한다(체크섬이 달라지면 기동 실패).
 - `V1__create_initial_schema.sql`: SC-04 그대로(NestJS 때 TypeORM 마이그레이션과 같은 스키마).
 - `V2__disease_pipeline.sql` [개정, 10/16]: **기존 분석 행을 모두 지운다**(CASCADE로 설문·추천·지표까지 — 회귀 stub 데모 값뿐이고 새 응답 형식으로 보여줄 수 없음, 2026-10-16 이현승 결정). `skin_metrics` 테이블과 `device_type`·`is_demo`·`confidence`·`calibration_applied`·`overall_score`·`skin_model_version` 컬럼 삭제, `measure_ms` → `classify_ms`, 상태 값을 대문자 5종으로, 분류 컬럼·`recommendation_status`·`guidance` 추가. 사용자·토큰은 그대로.
+- `V5__analysis_measurements.sql` [11/29]: 피부 상태 측정 테이블 추가(§8.1). 기존 분석은 그대로 두고 행만 없다(추가 변경).
 - 스키마를 바꾸는 PR에는 마이그레이션 + SC-04 문서 수정이 함께 들어가야 한다(명세 변경 절차 §18.3).
 - NestJS 버전으로 이미 스키마가 만들어진 DB는 Flyway 이력 테이블이 없어 V1이 충돌한다. 개발 DB는 지우고 다시 만들고, 운영 DB가 이미 있으면 `baseline`으로 V1을 적용된 것으로 표시한다.
 
@@ -705,10 +729,10 @@ Spring MVC에서 **인터셉터(`preHandle`)는 컨트롤러 인자를 만들기
 | 4 | AI 가용성: `aiAvailable=false` | 〃 | 503 E3001 [구현 결정: 위치] |
 | 5 | 파일 수신: 메모리에서만, 파일 10MB·요청 12MB 한도 | Servlet multipart (컨트롤러 인자 해석 시) | 크기 초과 413 E2003 |
 | 6 | 형식 검증: image 없음 → E4002 / 파일 시그니처가 JPEG(`FF D8 FF`)·PNG(`89 50 4E 47`) 아님 → 415 E2004 / 짧은 변 < 720px → 422 E2002 "사진 해상도가 낮아요. 다시 찍어 주세요." [구현 결정] / survey 검증 → E4002 | `Submission.validate` | |
-| 7 | AI 이미지 분류 `POST /infer/disease` (§12.3) | `AiClient.classify` | §12.5 표 |
+| 7 | AI 이미지 분류 `POST /infer/disease` (§12.3). 정면 사진이면 피부 측정 `POST /infer/skin-metrics`(§12.9)를 **병렬로** 함께 부른다 — 측정 실패는 오류가 아니다 | `AiClient.classify` · `SkinMeasurer` | §12.5 표 (분류만) |
 | 8 | 이미지 버퍼 참조 해제 (`Submission.releaseImage()`) | 서비스 `finally` | |
 | 9 | AI 응답 검증(§12.3) | `AiResponseParser.disease` | 500 E4001 |
-| 10 | 트랜잭션: `analyses`(status `QUEUED`, `queued_at = now()`, 분류 JSON, `classify_ms`) + `surveys` INSERT | | 500 E4001 |
+| 10 | 트랜잭션: `analyses`(status `QUEUED`, `queued_at = now()`, 분류 JSON, `classify_ms`) + `surveys` + `analysis_measurements` INSERT | | 500 E4001 |
 | 11 | 저장한 행으로 응답(§10.2 형태, 대기 순번·예상 대기 §13.8) → **202** | | |
 
 - **분류가 실패하면 분석 행을 만들지 않는다.** (상태 없음)
@@ -748,6 +772,8 @@ Spring MVC에서 **인터셉터(`preHandle`)는 컨트롤러 인자를 만들기
 ### 10.2 GET /analyses/{id} — 인증 필요 (FR-ANA-03, FR-REP-01·02)
 
 `WHERE id = $1 AND user_id = $2`. 없거나 남의 것이면 동일하게 **404 E4003**.
+
+응답의 `measurement`(11/29)는 상태와 무관하게 접수 때 저장한 측정이다. 필드·계산 규칙·상태별 예시는 [api변경사항.md](api변경사항.md) §1.4 "피부 상태 측정"이 기준이다. 재요청(§10.3)은 다시 측정하지 않는다.
 
 완료(COMPLETED) 응답
 
@@ -842,13 +868,24 @@ RETURNING id;
 }
 ```
 
-`disease`는 §10.2와 같은 객체. `concerns`: COMPLETED면 `recommendations.concerns`(코드), 아니면 `[]` [구현 결정]. 홈 화면은 `size=1`로 최근 1건을 쓴다. 테스트: TC-HIS-01(test01: 1쪽 20건, 2쪽 5건, 최신순).
+`disease`는 §10.2와 같은 객체. `concerns`: COMPLETED면 `recommendations.concerns`(코드), 아니면 `[]` [구현 결정]. `measurement`(11/29)는 요약 `{ status, isDemo, overallScore, grade }`만(측정 행 LEFT JOIN, 없으면 `null`). 홈 화면은 `size=1`로 최근 1건을 쓴다. 테스트: TC-HIS-01(test01: 1쪽 20건, 2쪽 5건, 최신순).
 
 ### 10.5 DELETE /analyses/{id} — 인증 필요 (FR-HIS-03, S)
 
 `DELETE FROM analyses WHERE id = $1 AND user_id = $2` → 0행이면 404 E4003. 상태 무관 삭제 허용(진행 중이면 워커가 결과를 버림, §13.7). **204**. 테스트: TC-HIS-03, TC-SEC-01.
 
-> 추이 API(`GET /analyses/{id}/trend`, FR-HIS-02)는 비교할 회귀 지표가 없어져 10/16 삭제했다 [개정 1.2].
+### 10.6 GET /analyses/{id}/trend — 인증 필요 (FR-HIS-02, 11/29 다시 추가)
+
+10/16에 회귀 지표와 함께 삭제했다가 피부 상태 측정을 되살리며 새 형태로 다시 넣었다. `{id}`를 `owned`로 확인(없음·남의 것·ULID 아님 → 404 E4003)한 뒤:
+
+| 이번 측정 | 응답 (항상 200) |
+|---|---|
+| 행 없음(구버전) · `unavailable` · `not_supported` | `comparable: false`, `reason: current_not_measured`, `current: null` |
+| `measured`인데 데모(`is_demo`) | `reason: current_is_demo`, `current: null` |
+| 실측 — 비교 대상 없음 | `reason: no_previous`, `current`만 |
+| 실측 — 비교 대상 있음 | `comparable: true`, `current`·`previous`·`delta` |
+
+비교 대상: 같은 사용자의 `(created_at, id)`가 `{id}`보다 앞선 분석 중 `status='measured' AND NOT is_demo`이고 촬영 구도(`surveys.payload.captureView`, 없으면 `front`)가 같은 가장 최근 1건. `scores`는 `full_face`의 좋은 방향 점수, `delta`는 `current − previous`(양수 = 좋아짐 — 10/16 전 명세의 원래 값 차이와 다르다). 응답 예시는 [api변경사항.md](api변경사항.md) §1.3 14번.
 
 ---
 
@@ -1095,6 +1132,8 @@ Cloudflare HTML 503을 AI의 503 E3003으로 읽으면 "요청이 많아요"가 
 | `rec-timeout` | 정상 | 504 E3002 즉시 | ok |
 | `rec-slow` | 정상 | **60초 지연** 후 generated (대기열 테스트) | ok |
 | `ai-down` | `connection` 오류 | `connection` 오류 | 실패 → `aiAvailable=false` |
+| `measure-real` | `ok`와 같음 | `ok`와 같음 | ok |
+| `measure-fail` | `ok`와 같음 | `ok`와 같음 | ok |
 
 - 시나리오는 `AI_FIXTURE_SCENARIO`. **`APP_ENV`가 production이 아닐 때만** 요청 헤더 `X-Fixture-Scenario`로 요청마다 바꿀 수 있다.
 - 워커는 요청 헤더를 볼 수 없다 → POST /analyses·retry에서 받은 헤더 시나리오를 `Map<analysisId, scenario>`(인스턴스 메모리)에 넣고 워커가 꺼내 쓴다. 없으면 env 값. 재시작하면 사라져도 된다 [구현 결정].
@@ -1104,6 +1143,8 @@ Cloudflare HTML 503을 AI의 503 E3003으로 읽으면 "요청이 많아요"가 
 - fixture 응답도 HttpAiClient와 **같은 검증·변환 코드**를 통과시킨다(계약 테스트 겸용).
 - 측면 모델: fixture health는 `side_dino_loaded: true`로 보고하고, 측면 사진도 위 표와 같은 기록으로 분류한다(측면 촬영 흐름 확인용).
 - 지식 검색(§12.8): `fixtures/ai/knowledge/{guide,research,label}.response.json`을 kind별로 돌려준다. skincare-ai `315d3bc`의 `retrieve()`를 저장소 검색 DB로 실행한 기록이다(같은 폴더 README). `ai-down`이면 connection 오류.
+
+- 피부 측정(§12.9): `fixtures/ai/skin-metrics/`. `measure-real`은 회귀 모델 형태의 합성 예시(9개 부위, `is_stub: false`, 같은 폴더 README), `measure-fail`은 AI http 오류(→ `unavailable`/`ai_error`), `ai-down`은 connection, 그 밖은 stub 형태(`full_face`만, `is_stub: true`). 두 새 시나리오의 분류·추천은 `ok`와 같다.
 
 ### 12.8 POST /knowledge/search — 피부 자료 검색 (11/24 추가)
 
@@ -1119,6 +1160,21 @@ Cloudflare HTML 503을 AI의 503 E3003으로 읽으면 "요청이 많아요"가 
 | 요청 ID | `X-Request-Id`를 AI까지 전달한다 |
 
 검색 결과는 참고 자료이며 개인 성분 추천의 효능 근거로 자동 승인하지 않는다(skincare-ai 문서). 추천 성분의 출처는 별도로 `ingredients[].evidence`(§12.4 응답의 `ingredient_evidence`, `evidence_status=source_linked`일 때만)에 저장된다 — `IngredientEvidenceParser`가 https 출처만 남기고, 조건이 맞지 않으면 `null`.
+
+### 12.9 POST /infer/skin-metrics — 피부 상태 측정 (11/29 추가)
+
+skincare-docs `docs/추가기획_20261129.md` 1.5. 분류와 별개 모델(지금 AI 서버는 stub, `is_stub: true`)이다.
+
+| 항목 | 내용 |
+|---|---|
+| 요청 | `multipart/form-data`: `image`(분류와 같은 바이트·Content-Type), `device_type=smartphone`(고정) |
+| 응답 | `{ roi_detected, metrics: {부위: {moisture, elasticity, pigmentation, pore}}, confidence, calibration_applied, is_stub, model_version, inference_ms }` (skincare-ai `SkinMetricsResponse`) |
+| 검증 [구현 결정] | `AiResponseParser.skinMetrics`: `full_face`가 없거나 지표가 빠지면 위반, 어느 부위든 지표가 0–1 숫자가 아니면 위반. `full_face` 밖의 부위는 지표가 하나라도 빠지면 그 부위만 버리고, 모르는 부위·지표 밖 키는 무시한다 |
+| 호출 | `SkinMeasurer`가 가상 스레드로 분류와 **병렬** 호출. 이미지 참조를 먼저 잡아 두고 분류 직후 버퍼를 놓는다. 분류가 실패하면 측정을 취소하고 분석을 만들지 않는다. 측면 사진은 부르지 않고 `not_supported`/`side_capture` |
+| 타임아웃·재시도 | `AI_SKIN_TIMEOUT_MS`(기본 20초), 연결 오류만 즉시 1회 재시도 |
+| 실패 | 분석은 계속한다. timeout → `timeout`, 형식 위반 → `invalid_response`(ERROR), 그 밖 → `ai_error`(401·422 E4002는 ERROR, 나머지 WARN) — `AiErrorMapper.skinMetrics`. 로그 `ai_skin_metrics_failed`에 측정값은 넣지 않는다 |
+| 계산 | `MeasurementScores` 한 곳: value = AI × 100 사사오입(표기된 소수 기준, 0–100으로 자름), score = lowerIsBetter(색소침착·모공)면 100 − value, overall = round(score 4개 합 / 4), grade ≥ 70 good · ≥ 40 normal · 그 밖 care |
+| 추천 입력 | 1차는 `/infer/disease-recommend`에 metrics를 보내지 않는다(§12.4 그대로) |
 
 ---
 
@@ -1347,8 +1403,10 @@ nginx·터널 뒤라 모든 요청의 출발 IP가 같다. **`CF-Connecting-IP` 
 | TC-PRI-01 | 분석 처리 후 업로드 관련 파일이 디스크에 없음 | 통합 (임시 디렉터리·build에서 표식 검색) + 코드 검사(`transferTo`·임시 파일·파일 쓰기 API 없음, multipart 임계값 > 최대 크기) |
 | TC-PRI-02 | 전체 흐름의 로그 출력에 설문 note·토큰·비밀번호·이메일 원문·분류 라벨 없음, 로그 줄이 빠지지 않음 | 통합 (콘솔 출력 캡처 후 문자열 검색) |
 | TC-PERF-04 | `rec-slow`로 큐를 채운 뒤 15개 계정 제출 → 12번째부터 503 E3003 | 통합(로컬) 또는 k6. **첫 건이 GENERATING으로 넘어간 뒤** 나머지를 보내야 "처리 1 + 대기 10"이 성립(아니면 11번째부터 거절) |
+| (11/29) 측정 | 계산 규칙 표(경계 39·40·69·70, 0.5 올림) / 재시도·실패 사유 / 측면 → `not_supported` / 측정 실패가 분류·추천을 막지 않음 / 재요청은 저장값 / 이력 요약·구버전 `null` / 삭제 시 측정 행 CASCADE | 단위(`MeasurementScoresTest`·`SkinMeasurerTest`·`SkinMetricsParserTest`) + 통합(`MeasurementIT`) |
+| TC-HIS-02 (11/29) | 추이: 1.4 예시 delta, 데모·구도·이전 없음, 직전 실측 선택, 남의 분석 404, 구버전 행 | 통합(`TrendIT`·`HistoryIT`) |
 
-TC-HIS-02(추이)·TC-ANA-09(데모 측정 → metrics null)는 회귀 지표가 빠져 삭제했다.
+TC-ANA-09(데모 측정 → metrics null)는 10/16에 삭제했고, TC-HIS-02(추이)는 11/29 새 형태로 다시 넣었다.
 
 스테이징에서 수동·k6로 하는 것 [개정 2.1]: TC-PERF-01(제출 = 분류 포함 p95 ≤ 3초), TC-PERF-02(`recommend_ms` p95 ≤ 120초, 큐 대기 제외), TC-PERF-03(10건 동시 접수 → 누락 0·중복 0, 대기·생성·완료·실패 상태 일관), TC-E2E-01~03(앱 담당 — 접수·분류·대기·추천 완료·보류·실패 화면).
 

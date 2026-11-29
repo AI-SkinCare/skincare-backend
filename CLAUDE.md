@@ -6,7 +6,7 @@
 
 클라이언트는 **Swift iOS 앱과 Android 앱**(11/18 추가)이다. 네이티브 앱용 리프레시 토큰 본문 전달(`X-Client: ios`·`android`, TRD §9.1)만 **[앱 협의]**로 더했다. 앱은 `Origin`을 보내지 않아 CORS와 무관하다.
 
-10/16 이후 추가 계약(모두 기존 필드 유지): 11/12 `quality_rejected` 보류·`generation` 출처·`avoidIngredients`(V3), 11/13 Grad-CAM `disease.explanation`(V4), 11/17 `survey.symptomProfile`, 11/18 Android, 11/24 측면 사진 `survey.captureView`·`sideCaptureAvailable`, 피부 자료 검색 `POST /knowledge/search`(`knowledge/`, TRD §12.8), 성분 출처 `ingredients[].evidence`. 앱에 주는 API 전체·변경 이력은 `docs/api변경사항.md`(앱 레포 `docs/new_common/`에 사본)다. API가 바뀌면 이 문서도 함께 고친다.
+10/16 이후 추가 계약(모두 기존 필드 유지): 11/12 `quality_rejected` 보류·`generation` 출처·`avoidIngredients`(V3), 11/13 Grad-CAM `disease.explanation`(V4), 11/17 `survey.symptomProfile`, 11/18 Android, 11/24 측면 사진 `survey.captureView`·`sideCaptureAvailable`, 피부 자료 검색 `POST /knowledge/search`(`knowledge/`, TRD §12.8), 성분 출처 `ingredients[].evidence`, 11/29 피부 상태 측정 `measurement`(V5)·이전 측정과 비교 `GET /analyses/{id}/trend`(skincare-docs `docs/추가기획_20261129.md` 1.4가 앱 계약, TRD §10.6·§12.9). 앱에 주는 API 전체·변경 이력은 `docs/api변경사항.md`(앱 레포 `docs/new_common/`에 사본)다. API가 바뀌면 이 문서도 함께 고친다.
 
 ## 먼저 읽을 것
 
@@ -51,13 +51,13 @@ src/main/java/com/aiskincare/backend/
   config/          env 검증(AppProperties), DATABASE_URL·Flyway, /api/v1 접두·인터셉터 순서, OpenAPI
   common/          에러 코드·ApiException·전역 예외 처리(/error 포함), 봉투, X-Request-Id·요청 로그 필터, 열거형(코드↔라벨 단일 출처)
   auth/, users/    가입·로그인·refresh(교체+재사용 감지)·로그아웃·내 정보·탈퇴, AuthInterceptor
-  analyses/        POST·GET·이력·삭제, AnalysisPresenter(상태별 응답), AnalysisGuardInterceptor, Submission
+  analyses/        POST·GET·이력·삭제·추이, AnalysisPresenter(상태별 응답), AnalysisGuardInterceptor, Submission, SkinMeasurer(측정 병렬 호출)·MeasurementScores(점수·등급 단일 계산)
   recommendation/  PostgreSQL 큐 워커(동시성 1), 기동 복구, 60분 만료
   aiclient/        AiClient → HttpAiClient(real) / FixtureAiClient(fixture), 오류 매퍼, 응답 검증, 설문·분류 → AI 요청
   system/          AI 헬스체크(30초), GET /system/status
   knowledge/       POST /knowledge/search → AI 피부 자료 검색 (동기, 분류용 타임아웃)
   seed/            ./gradlew seed
-src/main/resources/ application.yml, db/migration/(V1–V4), fixtures/ai/disease-pipeline/
+src/main/resources/ application.yml, db/migration/(V1–V5), fixtures/ai/{disease-pipeline,knowledge,skin-metrics}/
 src/test/java/…    *Test(단위), *IT(통합, @Tag("integration")), support/, tools/(SmokeFlow·LoadImage)
 ```
 
@@ -94,7 +94,7 @@ src/test/java/…    *Test(단위), *IT(통합, @Tag("integration")), support/, 
 ## 테스트
 
 - 기능마다 단위 테스트(`*Test`) + 통합 테스트(`*IT`, `IntegrationTestBase` 상속 — 실제 HTTP + PostgreSQL). 테스트 이름에 TC ID를 넣는다: `@DisplayName("TC-ANA-06: 진행 중 분석이 있으면 429 E4004")`. SC-08에 없는 개정 시험은 `(개정)`을 붙인다. 백엔드 TC 목록은 TRD §16.2.
-- 통합 테스트는 `AI_MODE=fixture`, `APP_ENV=test`. 보류·실패·지연은 `X-Fixture-Scenario` 헤더(ok · uncertain · no-concern · quality-rejected · no-face · rec-timeout · rec-slow · ai-down). 설정이 다른 경우는 `@TestPropertySource`로 따로 띄운다.
+- 통합 테스트는 `AI_MODE=fixture`, `APP_ENV=test`. 보류·실패·지연은 `X-Fixture-Scenario` 헤더(ok · uncertain · no-concern · quality-rejected · no-face · rec-timeout · rec-slow · ai-down · measure-real · measure-fail). 설정이 다른 경우는 `@TestPropertySource`로 따로 띄운다.
 - 워커는 자동 시작하지 않는다. 테스트에서 `RecommendationWorker.tick()`을 직접 부르고, 지연(재시도 5초·fixture 1초/60초)은 `FakeSleeper`가 기다리지 않고 기록만 한다(처리 중 상태가 필요하면 `holdSlow()` + 다른 스레드에서 `tick()`). 실제로 기다리는 테스트를 만들지 않는다.
 - fixture JSON(`fixtures/ai/disease-pipeline/`)은 skincare-ai 기록 그대로다. 손으로 고치지 말고, 원본이 바뀌면 복사해 온 뒤 `AiResponseParserTest`(계약 테스트)를 돌린다.
 - "끝났다"고 하기 전에 `./gradlew spotlessCheck test bootJar integrationTest`가 통과해야 한다.
@@ -133,4 +133,5 @@ src/test/java/…    *Test(단위), *IT(통합, @Tag("integration")), support/, 
 - POST·retry의 `X-Fixture-Scenario`는 워커까지 전달돼야 한다 → 분석 id별 메모리 맵. production에선 헤더를 무시.
 - 지식 검색 AI 응답도 `AiResponseParser.knowledge`로 필드별 검증한다 — https가 아닌 출처는 빼고, `answerSourceId`가 남은 출처에 없으면 E4001. 화면이 기다리는 요청이라 추천용 클라이언트(130초)가 아니라 분류용을 쓰고, 오류는 분류 매핑(`AiErrorMapper.classify`)을 쓴다. 검색어는 로그에 남기지 않는다.
 - 측면 사진(`captureView=side`)은 `/infer/disease/side`로 보내고, health `side_dino_loaded`가 없으면 503 E3001로 막는다. fixture는 측면 모델이 있다고 보고한다.
+- 피부 측정(`/infer/skin-metrics`)은 분류와 병렬이고 **실패해도 분석을 막지 않는다** — 오류 코드가 아니라 `measurement.unavailableReason`으로 남긴다. 측면 사진은 부르지 않는다(`not_supported`). 점수·등급은 `MeasurementScores` 한 곳에서만 계산하고 DB에는 AI 0–1 원본과 `overall_score`만 둔다. 지금 AI 측정 모델은 stub(`is_stub` → `isDemo: true`)이라 추이는 `current_is_demo`가 정상이다. `AI_SKIN_TIMEOUT_MS`는 10/16 전 분류 타임아웃 이름이었고 지금은 측정용이다.
 - E2001(얼굴 미검출)은 AI에 아직 없다(iOS 앱이 촬영 단계에서 얼굴 가이드로 거른다). 매핑과 fixture `no-face`는 오류 경로 확인용으로만 남아 있다.
