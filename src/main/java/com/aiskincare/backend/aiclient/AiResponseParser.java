@@ -12,11 +12,14 @@ import com.aiskincare.backend.common.enums.DiseaseLabel;
 import com.aiskincare.backend.common.enums.RecommendationStatus;
 import com.aiskincare.backend.common.enums.RoutineTime;
 import com.aiskincare.backend.common.enums.SkinType;
+import com.aiskincare.backend.knowledge.Knowledge;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -253,6 +256,70 @@ public final class AiResponseParser {
         status,
         diseaseLoaded != null && diseaseLoaded.isBoolean() && diseaseLoaded.booleanValue(),
         root.path("side_dino_loaded").isBoolean() && root.path("side_dino_loaded").booleanValue());
+  }
+
+  private static final Set<String> KNOWLEDGE_KINDS = Set.of("guide", "research", "label");
+  private static final Set<String> KNOWLEDGE_ORIGINS =
+      Set.of("retrieved", "model_selected", "no_match");
+
+  /**
+   * POST /knowledge/search (skincare-ai docs/skin-knowledge.md). 앱이 출처 링크를 그대로 열므로 https가 아닌 출처는
+   * 버린다. answerSourceId가 남은 출처를 가리키지 않으면 위반이다 — 답변 문단의 출처를 잃은 응답을 보내지 않는다.
+   */
+  public static Knowledge.Answer knowledge(JsonNode body) {
+    Checker c = new Checker();
+    JsonNode root = c.root(body);
+    String kind = c.string(root.get("kind"), "kind", null);
+    if (kind != null && !KNOWLEDGE_KINDS.contains(kind)) c.fail("kind", "unknown_kind");
+    String asOf = c.string(root.get("asOf"), "asOf", 40);
+    String origin = c.string(root.get("origin"), "origin", null);
+    if (origin != null && !KNOWLEDGE_ORIGINS.contains(origin)) c.fail("origin", "unknown_origin");
+    String answer = c.string(root.get("answer"), "answer", 4000);
+    JsonNode answerSourceNode = root.get("answerSourceId");
+    String answerSourceId =
+        answerSourceNode == null || answerSourceNode.isNull()
+            ? null
+            : c.string(answerSourceNode, "answerSourceId", 200);
+
+    List<Knowledge.Source> sources = new ArrayList<>();
+    JsonNode sourcesNode = c.array(root.get("sources"), "sources");
+    if (sourcesNode != null) {
+      int i = 0;
+      for (JsonNode raw : sourcesNode) {
+        String path = "sources[" + i++ + "]";
+        JsonNode item = c.object(raw, path);
+        if (item == null) continue;
+        String id = c.string(item.get("id"), path + ".id", 200);
+        String title = c.string(item.get("title"), path + ".title", 500);
+        String text = c.string(item.get("text"), path + ".text", 4000);
+        String publisher = c.string(item.get("publisher"), path + ".publisher", 200);
+        String url = c.string(item.get("url"), path + ".url", 2000);
+        String date = c.string(item.get("date"), path + ".date", 40);
+        if (id == null || title == null || text == null || publisher == null || url == null) {
+          continue;
+        }
+        if (!isHttpsUrl(url)) continue; // 앱이 여는 링크 — https가 아니면 출처 목록에서 뺀다
+        sources.add(new Knowledge.Source(id, title, text, publisher, url, date));
+      }
+    }
+    if (answerSourceId != null
+        && sources.stream().noneMatch(source -> source.id().equals(answerSourceId))) {
+      c.fail("answerSourceId", "unknown_source");
+    }
+    c.throwIfInvalid();
+    return new Knowledge.Answer(kind, asOf, origin, answer, answerSourceId, List.copyOf(sources));
+  }
+
+  /** https이고 호스트가 있으며 사용자 정보(user@)가 없는 URL만 */
+  static boolean isHttpsUrl(String value) {
+    try {
+      URI url = URI.create(value);
+      return "https".equalsIgnoreCase(url.getScheme())
+          && url.getHost() != null
+          && url.getUserInfo() == null;
+    } catch (IllegalArgumentException invalid) {
+      return false;
+    }
   }
 
   /** 필드마다 확인하며 위반을 모은다 */

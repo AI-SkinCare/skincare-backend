@@ -1,0 +1,41 @@
+{
+  "kind": "research",
+  "asOf": "2026-11-24",
+  "origin": "retrieved",
+  "answer": "관련 연구의 서지 목록입니다. 제목을 눌러 연구 설계, 대상과 결과를 확인하세요.",
+  "answerSourceId": null,
+  "sources": [
+    {
+      "id": "PMID-33865303",
+      "title": "A cream containing linoleic acid, 5% dexpanthenol and ceramide in the treatment of atopic dermatitis.",
+      "text": "Asian Pacific journal of allergy and immunology · 2024 Dec. PubMed 분류 · Randomized Controlled Trial. 연구 대상과 결과는 원문에서 확인하세요.",
+      "publisher": "미국 국립의학도서관 · PubMed",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/33865303/",
+      "date": "2024 Dec"
+    },
+    {
+      "id": "PMID-24818182",
+      "title": "A cohort study on a ceramide-containing cleanser and moisturizer used for atopic dermatitis.",
+      "text": "Cutis · 2014 Apr. PubMed 분류 · Multicenter Study, Randomized Controlled Trial, Research Support, Non-U.S. Gov't. 연구 대상과 결과는 원문에서 확인하세요.",
+      "publisher": "미국 국립의학도서관 · PubMed",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/24818182/",
+      "date": "2014 Apr"
+    },
+    {
+      "id": "PMID-29143926",
+      "title": "Prolonging Time to Flare in Pediatric Atopic Dermatitis: A Randomized, Investigator-Blinded, Controlled, Multicenter Clinical Study of a Ceramide-Containing Moisturizer.",
+      "text": "Advances in therapy · 2017 Dec. PubMed 분류 · Multicenter Study, Randomized Controlled Trial. 연구 대상과 결과는 원문에서 확인하세요.",
+      "publisher": "미국 국립의학도서관 · PubMed",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/29143926/",
+      "date": "2017 Dec"
+    },
+    {
+      "id": "PMID-37269189",
+      "title": "Evaluation of a paraffin-based moisturizer compared to a ceramide-based moisturizer in children with atopic dermatitis: A double-blind, randomized controlled trial.",
+      "text": "Pediatric dermatology · 2023 Jul-Aug. PubMed 분류 · Randomized Controlled Trial. 연구 대상과 결과는 원문에서 확인하세요.",
+      "publisher": "미국 국립의학도서관 · PubMed",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/37269189/",
+      "date": "2023 Jul-Aug"
+    }
+  ]
+}

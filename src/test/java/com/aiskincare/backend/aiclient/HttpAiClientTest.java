@@ -212,6 +212,49 @@ class HttpAiClientTest {
   }
 
   @Test
+  @DisplayName("(개정) 지식 검색: POST /knowledge/search에 토큰·요청 ID·JSON 본문, 응답은 검증 후 https 출처만")
+  void knowledgeSearch() throws IOException {
+    String answer =
+        """
+        {"kind":"guide","asOf":"2026-11-24","origin":"retrieved","answer":"요약","answerSourceId":"A",
+         "sources":[
+           {"id":"A","title":"t","text":"x","publisher":"p","url":"https://example.org/a","date":"2024"},
+           {"id":"B","title":"t","text":"x","publisher":"p","url":"http://example.org/b","date":"2024"}]}
+        """;
+    String url = start((path, body) -> Reply.json(200, answer));
+    var result =
+        client(url)
+            .searchKnowledge(
+                new com.aiskincare.backend.knowledge.Knowledge.Query("보습제", null), CTX);
+    assertThat(result.kind()).isEqualTo("guide");
+    assertThat(result.answerSourceId()).isEqualTo("A");
+    assertThat(result.sources()).extracting("id").containsExactly("A");
+    Seen request = seen.get(0);
+    assertThat(request.path()).isEqualTo("/knowledge/search");
+    assertThat(request.headers().getFirst("X-Internal-Token")).isEqualTo("internal-test-token");
+    assertThat(request.headers().getFirst("X-Request-Id")).isEqualTo("req-123");
+    assertThat(
+            new String(
+                request.body().getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8))
+        .contains("\"query\":\"보습제\"")
+        .contains("\"kind\":\"guide\"");
+  }
+
+  @Test
+  @DisplayName("(개정) 지식 검색은 분류용(짧은) 타임아웃을 쓴다 — 추천용 130초를 기다리지 않는다")
+  void knowledgeSearchUsesClassifyTimeout() throws IOException {
+    String url = start((path, body) -> new Reply(200, "{}", "application/json", 1000));
+    var client =
+        new HttpAiClient(new HttpAiClient.Options(url, "internal-test-token", 200, 5000), JSON);
+    AiError error =
+        caught(
+            () ->
+                client.searchKnowledge(
+                    new com.aiskincare.backend.knowledge.Knowledge.Query("보습제", "guide"), CTX));
+    assertThat(error.kind()).isEqualTo(AiError.Kind.TIMEOUT);
+  }
+
+  @Test
   @DisplayName("분류기 비활성(503 E3001)은 http로 읽는다 — Cloudflare HTML 503과 구분")
   void classifierDisabled() throws IOException {
     String url = start((path, body) -> Reply.json(503, aiError("E3001")));

@@ -10,6 +10,7 @@ import com.aiskincare.backend.aiclient.AiModels.DiseaseRecommendRequest;
 import com.aiskincare.backend.common.enums.DiseaseLabel;
 import com.aiskincare.backend.common.enums.FixtureScenario;
 import com.aiskincare.backend.common.enums.RecommendationStatus;
+import com.aiskincare.backend.knowledge.Knowledge;
 import com.aiskincare.backend.support.FakeSleeper;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -91,6 +92,24 @@ class FixtureAiClientTest {
     assertThat(ai.health().sideDinoLoaded()).isTrue();
     var side = new ClassifyInput(new byte[4], "image/png", "side");
     assertThat(ai.classify(side, ctx(null)).label()).isEqualTo(DiseaseLabel.ATOPIC);
+  }
+
+  @Test
+  @DisplayName("(개정) 지식 검색: kind별 기록을 검증해 돌려주고, ai-down이면 connection")
+  void knowledge() {
+    var ai = ai(FixtureScenario.OK);
+    for (String kind : new String[] {"guide", "research", "label"}) {
+      var answer = ai.searchKnowledge(new Knowledge.Query("보습제", kind), ctx(null));
+      assertThat(answer.kind()).isEqualTo(kind);
+      assertThat(answer.sources()).isNotEmpty();
+    }
+    AiError error =
+        catchThrowableOfType(
+            AiError.class,
+            () ->
+                ai(FixtureScenario.AI_DOWN)
+                    .searchKnowledge(new Knowledge.Query("보습제", null), ctx(null)));
+    assertThat(error.kind()).isEqualTo(AiError.Kind.CONNECTION);
   }
 
   @Test

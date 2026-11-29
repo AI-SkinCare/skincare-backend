@@ -1,0 +1,41 @@
+{
+  "kind": "label",
+  "asOf": "2026-11-24",
+  "origin": "retrieved",
+  "answer": "출처별 제품·원료 자료입니다. 국내 심사 기록에서는 품목번호와 업체를, 원료 목록에서는 표준명을 확인할 수 있어요. 구매할 제품의 전성분은 해당 포장에서 확인하세요.",
+  "answerSourceId": null,
+  "sources": [
+    {
+      "id": "SPL-05bbe530-df26-e598-e063-6394a90a0c59",
+      "title": "BANANA BOAT",
+      "text": "미국 제출 라벨의 활성 성분 · zinc oxide. 국내 판매 제형과 회피 성분은 실제 포장의 전성분에서 확인하세요.",
+      "publisher": "미국 제품 라벨 · openFDA",
+      "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=05bbe530-df26-e598-e063-6394a90a0c59",
+      "date": "20261109"
+    },
+    {
+      "id": "SPL-1ba50f16-4b76-825f-e063-6294a90a2a4d",
+      "title": "BANANA BOAT",
+      "text": "미국 제출 라벨의 활성 성분 · zinc oxide. 국내 판매 제형과 회피 성분은 실제 포장의 전성분에서 확인하세요.",
+      "publisher": "미국 제품 라벨 · openFDA",
+      "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=1ba50f16-4b76-825f-e063-6294a90a2a4d",
+      "date": "20261109"
+    },
+    {
+      "id": "SPL-1ba57692-c36d-ef4a-e063-6394a90a1236",
+      "title": "BANANA BOAT",
+      "text": "미국 제출 라벨의 활성 성분 · zinc oxide. 국내 판매 제형과 회피 성분은 실제 포장의 전성분에서 확인하세요.",
+      "publisher": "미국 제품 라벨 · openFDA",
+      "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=1ba57692-c36d-ef4a-e063-6394a90a1236",
+      "date": "20261109"
+    },
+    {
+      "id": "SPL-1ce728be-966e-b662-e063-6394a90a0ba8",
+      "title": "Banana Boat",
+      "text": "미국 제출 라벨의 활성 성분 · zinc oxide. 국내 판매 제형과 회피 성분은 실제 포장의 전성분에서 확인하세요.",
+      "publisher": "미국 제품 라벨 · openFDA",
+      "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=1ce728be-966e-b662-e063-6394a90a0ba8",
+      "date": "20261109"
+    }
+  ]
+}

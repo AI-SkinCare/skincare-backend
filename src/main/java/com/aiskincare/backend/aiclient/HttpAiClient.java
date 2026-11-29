@@ -74,17 +74,18 @@ public class HttpAiClient implements AiClient {
     return send(healthClient, HttpMethod.GET, "/model-info", authHeaders(null), null, null);
   }
 
+  /** 앱 화면이 기다리는 동기 요청이라 추천용(130초)이 아니라 분류용 타임아웃을 쓴다. AI는 SQLite 검색 + 최대 12초 문단 선택이다. */
   @Override
-  public Knowledge.Answer searchKnowledge(Knowledge.Query query) {
+  public Knowledge.Answer searchKnowledge(Knowledge.Query query, AiCallContext ctx) {
     var body =
         send(
-            recClient,
+            classifyClient,
             HttpMethod.POST,
             "/knowledge/search",
-            authHeaders(null),
+            authHeaders(ctx.requestId()),
             json.writeValueAsString(query),
             MediaType.APPLICATION_JSON);
-    return json.treeToValue(body, Knowledge.Answer.class);
+    return AiResponseParser.knowledge(body);
   }
 
   /** multipart image와 선택형 설명 요청 (TRD §12.3, gradcam-contract). Content-Type은 시그니처로 판별한 값 */

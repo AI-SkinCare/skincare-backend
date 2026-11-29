@@ -8,6 +8,7 @@ import com.aiskincare.backend.aiclient.AiModels.DiseaseRecommendResult;
 import com.aiskincare.backend.aiclient.AiModels.DiseaseResult;
 import com.aiskincare.backend.common.enums.FixtureScenario;
 import com.aiskincare.backend.common.util.Sleeper;
+import com.aiskincare.backend.knowledge.Knowledge;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Duration;
@@ -35,8 +36,10 @@ import tools.jackson.databind.json.JsonMapper;
  * | ai-down     | connection               | connection                  | 실패    |
  * </pre>
  *
- * <p>health는 측면 모델(side_dino_loaded)도 있다고 보고하고, 측면 사진({@code captureView=side})도 위 표대로 분류한다 — fixture로
- * 측면 촬영 흐름을 확인할 수 있게 한다.
+ * <p>health는 측면 모델(side_dino_loaded)도 있다고 보고하고, 측면 사진({@code captureView=side})도 위 표대로 분류한다 —
+ * fixture로 측면 촬영 흐름을 확인할 수 있게 한다. 지식 검색은 {@code
+ * fixtures/ai/knowledge/<kind>.response.json}(skincare-ai 검색 DB로 실제 실행한 기록)을 kind별로 돌려주고, ai-down이면
+ * connection 오류다.
  */
 public class FixtureAiClient implements AiClient {
   public static final Duration REC_DELAY = Duration.ofSeconds(1);
@@ -50,6 +53,7 @@ public class FixtureAiClient implements AiClient {
   private final byte[] uncertainBody;
   private final byte[] noConcernBody;
   private final byte[] qualityRejectedBody;
+  private final Map<String, byte[]> knowledgeBodies;
 
   /** 받은 추천 요청 (저장한 분류·설문 라벨이 그대로 가는지 확인용). 최근 것만 보관 */
   private final List<DiseaseRecommendRequest> recommendRequests = new ArrayList<>();
@@ -63,6 +67,11 @@ public class FixtureAiClient implements AiClient {
     this.noConcernBody = read("fixtures/ai/disease-pipeline/no_concern.response.json");
     this.qualityRejectedBody =
         read("fixtures/ai/disease-pipeline/quality_rejected.response.example.json");
+    this.knowledgeBodies =
+        Map.of(
+            "guide", read("fixtures/ai/knowledge/guide.response.json"),
+            "research", read("fixtures/ai/knowledge/research.response.json"),
+            "label", read("fixtures/ai/knowledge/label.response.json"));
   }
 
   private static byte[] read(String path) {
@@ -86,6 +95,14 @@ public class FixtureAiClient implements AiClient {
   public AiHealth health() {
     if (defaultScenario == FixtureScenario.AI_DOWN) throw AiError.of(AiError.Kind.CONNECTION);
     return new AiHealth("ok", true, true);
+  }
+
+  /** 검색어와 무관하게 kind별 기록을 돌려준다. HttpAiClient와 같은 검증을 거친다 */
+  @Override
+  public Knowledge.Answer searchKnowledge(Knowledge.Query query, AiCallContext ctx) {
+    if (scenario(ctx) == FixtureScenario.AI_DOWN) throw AiError.of(AiError.Kind.CONNECTION);
+    return AiResponseParser.knowledge(
+        json.readTree(knowledgeBodies.getOrDefault(query.kind(), knowledgeBodies.get("guide"))));
   }
 
   @Override

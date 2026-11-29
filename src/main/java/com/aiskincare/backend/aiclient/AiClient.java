@@ -17,9 +17,8 @@ public interface AiClient {
 
   Object modelInfo();
 
-  default Knowledge.Answer searchKnowledge(Knowledge.Query query) {
-    throw AiError.of(AiError.Kind.CONNECTION);
-  }
+  /** POST /knowledge/search — 출처가 붙은 피부 자료 검색 (skincare-ai docs/skin-knowledge.md) */
+  Knowledge.Answer searchKnowledge(Knowledge.Query query, AiCallContext ctx);
 
   /** POST /infer/disease — 6종 이미지 분류 */
   DiseaseResult classify(ClassifyInput input, AiCallContext ctx);
