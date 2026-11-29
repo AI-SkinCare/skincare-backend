@@ -95,6 +95,19 @@ class AiResponseParserTest {
   @Nested
   class Disease {
     @Test
+    void optionalPhotoIndexIsKeptOnlyForTheQualifiedVersionAndRange() {
+      var body = disease("generated.response.json");
+      var index =
+          JSON.createObjectNode().put("points", 0).put("version", "aihub-71645-cheek-r2-v1");
+      body.set("photo_skin_index", index);
+      assertThat(AiResponseParser.disease(body).photoSkinIndex().points()).isZero();
+      index.put("points", 101);
+      assertThat(AiResponseParser.disease(body).photoSkinIndex()).isNull();
+      index.put("points", 60).put("version", "unknown");
+      assertThat(AiResponseParser.disease(body).photoSkinIndex()).isNull();
+    }
+
+    @Test
     void unknownLabel() {
       var body = disease("generated.response.json").put("label", "습진");
       assertThat(issues(() -> AiResponseParser.disease(body)))

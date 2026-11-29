@@ -124,7 +124,8 @@ public final class AnalysisPresenter {
         survey,
         finished(analysis) ? analysis.generation() : null,
         SkinReferenceScores.from(survey),
-        measurement(measurement));
+        measurement(measurement),
+        analysis.disease().photoSkinIndex());
   }
 
   /** 추가기획 1.4 — 저장한 AI 원본으로 점수·등급을 계산한다. 행이 없으면(구버전) null */
@@ -185,7 +186,8 @@ public final class AnalysisPresenter {
         disease(analysis.disease(), false),
         row.concerns(),
         row.skinConditionScore(),
-        measurementSummary(row.measurement()));
+        measurementSummary(row.measurement()),
+        analysis.disease().photoSkinIndex());
   }
 
   // ── 이전 측정과 비교 (추가기획 1.4, API 14) ──

@@ -5,6 +5,7 @@ import com.aiskincare.backend.aiclient.AiModels.AiHealth;
 import com.aiskincare.backend.aiclient.AiModels.DiseaseRecommendResult;
 import com.aiskincare.backend.aiclient.AiModels.DiseaseResult;
 import com.aiskincare.backend.aiclient.AiModels.Ingredient;
+import com.aiskincare.backend.aiclient.AiModels.PhotoSkinIndex;
 import com.aiskincare.backend.aiclient.AiModels.RecommendResult;
 import com.aiskincare.backend.aiclient.AiModels.RoutineStep;
 import com.aiskincare.backend.aiclient.AiModels.SkinMetricsResult;
@@ -79,7 +80,18 @@ public final class AiResponseParser {
         Collections.unmodifiableMap(probabilities),
         modelVersion,
         (int) Math.round(inferenceMs),
-        ExplanationParser.parse(root.get("explanation"), label, modelVersion));
+        ExplanationParser.parse(root.get("explanation"), label, modelVersion),
+        photoSkinIndex(root.get("photo_skin_index")));
+  }
+
+  private static PhotoSkinIndex photoSkinIndex(JsonNode node) {
+    if (node == null || !node.isObject()) return null;
+    JsonNode points = node.path("points");
+    if (!points.isIntegralNumber() || !points.canConvertToInt()) return null;
+    int value = points.intValue();
+    String version = node.path("version").stringValue();
+    if (value < 0 || value > 100 || !PhotoSkinIndex.CURRENT_VERSION.equals(version)) return null;
+    return new PhotoSkinIndex(value, version);
   }
 
   /**

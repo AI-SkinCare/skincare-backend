@@ -3,6 +3,7 @@ package com.aiskincare.backend.analyses.dto;
 import com.aiskincare.backend.aiclient.AiModels.Explanation;
 import com.aiskincare.backend.aiclient.AiModels.Generation;
 import com.aiskincare.backend.aiclient.AiModels.Ingredient;
+import com.aiskincare.backend.aiclient.AiModels.PhotoSkinIndex;
 import com.aiskincare.backend.aiclient.AiModels.RoutineStep;
 import com.aiskincare.backend.analyses.NormalizedSurvey;
 import com.aiskincare.backend.analyses.SkinReferenceScores;
@@ -89,7 +90,10 @@ public final class AnalysisResponses {
           @Schema(description = "사진에서 직접 확인한 각질과 설문을 바탕으로 계산한 100점 기준 참고 점수")
           SkinReferenceScores skinScores,
       @Schema(nullable = true, description = "피부 상태 측정(추가기획 1.4). 이 기능 전에 만든 분석만 null — 앱은 섹션을 숨긴다")
-          Measurement measurement) {}
+          Measurement measurement,
+      @JsonInclude(JsonInclude.Include.NON_NULL)
+          @Schema(description = "검증을 통과한 정면 사진 기반 피부 참고 점수와 산식 버전")
+          PhotoSkinIndex photoSkinIndex) {}
 
   /** 지표 한 줄. 막대 길이·등급은 score(좋은 방향) 기준 */
   public record MetricScore(
@@ -150,7 +154,8 @@ public final class AnalysisResponses {
           @Schema(description = "피부 종합 참고 점수", minimum = "0", maximum = "100")
           Integer skinConditionScore,
       @Schema(nullable = true, description = "피부 상태 측정 요약. 측정 행이 없는 구버전 분석은 null")
-          MeasurementSummary measurement) {}
+          MeasurementSummary measurement,
+      @JsonInclude(JsonInclude.Include.NON_NULL) PhotoSkinIndex photoSkinIndex) {}
 
   public record PageInfo(
       @Schema(example = "1") int page,

@@ -39,7 +39,27 @@ public final class AiModels {
       Map<String, Double> probabilities,
       String modelVersion,
       int inferenceMs,
-      Explanation explanation) {
+      Explanation explanation,
+      PhotoSkinIndex photoSkinIndex) {
+    public DiseaseResult(
+        DiseaseLabel label,
+        double confidence,
+        boolean uncertain,
+        Map<String, Double> probabilities,
+        String modelVersion,
+        int inferenceMs,
+        Explanation explanation) {
+      this(
+          label,
+          confidence,
+          uncertain,
+          probabilities,
+          modelVersion,
+          inferenceMs,
+          explanation,
+          null);
+    }
+
     public DiseaseResult(
         DiseaseLabel label,
         double confidence,
@@ -82,6 +102,10 @@ public final class AiModels {
             "cheek_right",
             "lip",
             "chin");
+  }
+
+  public record PhotoSkinIndex(int points, String version) {
+    public static final String CURRENT_VERSION = "aihub-71645-cheek-r2-v1";
   }
 
   public record Explanation(
