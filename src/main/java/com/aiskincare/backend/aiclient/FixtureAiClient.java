@@ -34,6 +34,9 @@ import tools.jackson.databind.json.JsonMapper;
  * | rec-slow    | 정상                      | 60초 지연 후 generated        | ok     |
  * | ai-down     | connection               | connection                  | 실패    |
  * </pre>
+ *
+ * <p>health는 측면 모델(side_dino_loaded)도 있다고 보고하고, 측면 사진({@code captureView=side})도 위 표대로 분류한다 — fixture로
+ * 측면 촬영 흐름을 확인할 수 있게 한다.
  */
 public class FixtureAiClient implements AiClient {
   public static final Duration REC_DELAY = Duration.ofSeconds(1);
@@ -82,7 +85,7 @@ public class FixtureAiClient implements AiClient {
   @Override
   public AiHealth health() {
     if (defaultScenario == FixtureScenario.AI_DOWN) throw AiError.of(AiError.Kind.CONNECTION);
-    return new AiHealth("ok", true);
+    return new AiHealth("ok", true, true);
   }
 
   @Override

@@ -85,6 +85,15 @@ class FixtureAiClientTest {
   }
 
   @Test
+  @DisplayName("(개정) health는 측면 모델도 있다고 보고하고, 측면 사진도 같은 기록으로 분류한다")
+  void sideCapture() {
+    var ai = ai(FixtureScenario.OK);
+    assertThat(ai.health().sideDinoLoaded()).isTrue();
+    var side = new ClassifyInput(new byte[4], "image/png", "side");
+    assertThat(ai.classify(side, ctx(null)).label()).isEqualTo(DiseaseLabel.ATOPIC);
+  }
+
+  @Test
   @DisplayName("no-face: 분류 422 E2001")
   void noFace() {
     AiError error =
