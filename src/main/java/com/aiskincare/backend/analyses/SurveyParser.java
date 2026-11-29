@@ -31,6 +31,7 @@ public final class SurveyParser {
   private static final JsonMapper MAPPER = JsonMapper.builder().build();
   private static final Set<String> ITCH = Set.of("none", "occasional", "frequent");
   private static final Set<String> FLAKING = Set.of("none", "dry", "greasy", "both");
+  private static final Set<String> SKIN_CHECK_LEVELS = Set.of("none", "mild", "marked");
   private static final Set<String> ONSET =
       Set.of("under_one_week", "one_to_four_weeks", "over_four_weeks");
   private static final Set<String> AREAS =
@@ -145,6 +146,7 @@ public final class SurveyParser {
         }
     }
     SymptomProfile symptomProfile = parseSymptomProfile(root.get("symptomProfile"), errors);
+    NormalizedSurvey.SkinCheck skinCheck = parseSkinCheck(root.get("skinCheck"), errors);
     String captureView = null;
     JsonNode angle = root.get("captureView");
     if (present(angle)) {
@@ -169,8 +171,20 @@ public final class SurveyParser {
             note,
             avoidIngredients,
             symptomProfile,
-            captureView),
+            captureView,
+            skinCheck),
         List.of());
+  }
+
+  private static NormalizedSurvey.SkinCheck parseSkinCheck(JsonNode node, List<FieldIssue> errors) {
+    if (!present(node)) return null;
+    if (!node.isObject()) {
+      errors.add(issue("skinCheck", "invalid_type"));
+      return null;
+    }
+    return new NormalizedSurvey.SkinCheck(
+        optionalNestedCode(node, "skinCheck", "visibleFlakes", SKIN_CHECK_LEVELS, errors),
+        optionalNestedCode(node, "skinCheck", "tightness", SKIN_CHECK_LEVELS, errors));
   }
 
   private static SymptomProfile parseSymptomProfile(JsonNode node, List<FieldIssue> errors) {
@@ -209,10 +223,15 @@ public final class SurveyParser {
 
   private static String symptomCode(
       JsonNode profile, String key, Set<String> allowed, List<FieldIssue> errors) {
-    JsonNode entry = profile.get(key);
+    return optionalNestedCode(profile, "symptomProfile", key, allowed, errors);
+  }
+
+  private static String optionalNestedCode(
+      JsonNode parent, String prefix, String key, Set<String> allowed, List<FieldIssue> errors) {
+    JsonNode entry = parent.get(key);
     if (!present(entry)) return null;
     return parseCode(
-        entry, "symptomProfile." + key, code -> allowed.contains(code) ? code : null, errors);
+        entry, prefix + "." + key, code -> allowed.contains(code) ? code : null, errors);
   }
 
   private static Boolean symptomBoolean(JsonNode profile, String key, List<FieldIssue> errors) {

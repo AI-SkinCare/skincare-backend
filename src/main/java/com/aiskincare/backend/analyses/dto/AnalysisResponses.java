@@ -5,11 +5,13 @@ import com.aiskincare.backend.aiclient.AiModels.Generation;
 import com.aiskincare.backend.aiclient.AiModels.Ingredient;
 import com.aiskincare.backend.aiclient.AiModels.RoutineStep;
 import com.aiskincare.backend.analyses.NormalizedSurvey;
+import com.aiskincare.backend.analyses.SkinReferenceScores;
 import com.aiskincare.backend.common.enums.AnalysisStatus;
 import com.aiskincare.backend.common.enums.Concern;
 import com.aiskincare.backend.common.enums.DiseaseLabel;
 import com.aiskincare.backend.common.enums.RecommendationStatus;
 import com.aiskincare.backend.common.enums.SkinType;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.Map;
@@ -76,7 +78,10 @@ public final class AnalysisResponses {
       @Schema(example = "2026-10-16T09:13:21Z", nullable = true) String completedAt,
       @Schema(description = "저장한 정규화 설문(클라이언트 코드). 앱이 다음 분석의 기본값으로 쓴다") NormalizedSurvey survey,
       @Schema(description = "AI 생성 출처와 품질 정보. not_generated는 미생성, 구버전 출처는 null")
-          Generation generation) {}
+          Generation generation,
+      @JsonInclude(JsonInclude.Include.NON_NULL)
+          @Schema(description = "사진에서 직접 확인한 각질과 설문을 바탕으로 계산한 100점 기준 참고 점수")
+          SkinReferenceScores skinScores) {}
 
   public record ListItem(
       @Schema(example = ULID_EXAMPLE) String analysisId,
