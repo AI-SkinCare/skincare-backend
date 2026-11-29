@@ -6,6 +6,8 @@ import com.aiskincare.backend.aiclient.AiModels.ClassifyInput;
 import com.aiskincare.backend.aiclient.AiModels.DiseaseRecommendRequest;
 import com.aiskincare.backend.aiclient.AiModels.DiseaseRecommendResult;
 import com.aiskincare.backend.aiclient.AiModels.DiseaseResult;
+import com.aiskincare.backend.aiclient.AiModels.SkinMetricsInput;
+import com.aiskincare.backend.aiclient.AiModels.SkinMetricsResult;
 import com.aiskincare.backend.common.enums.FixtureScenario;
 import com.aiskincare.backend.common.util.Sleeper;
 import com.aiskincare.backend.knowledge.Knowledge;
@@ -34,7 +36,12 @@ import tools.jackson.databind.json.JsonMapper;
  * | rec-timeout | 정상                      | 504 E3002 즉시               | ok     |
  * | rec-slow    | 정상                      | 60초 지연 후 generated        | ok     |
  * | ai-down     | connection               | connection                  | 실패    |
+ * | measure-real | ok와 같음               | ok와 같음                    | ok     |
+ * | measure-fail | ok와 같음               | ok와 같음                    | ok     |
  * </pre>
+ *
+ * <p>피부 측정({@code fixtures/ai/skin-metrics/})은 기본이 stub 형태(데모 값, {@code full_face}만)이고,
+ * measure-real은 회귀 모델 형태의 합성 예시(9개 부위), measure-fail은 AI 오류, ai-down은 connection이다.
  *
  * <p>health는 측면 모델(side_dino_loaded)도 있다고 보고하고, 측면 사진({@code captureView=side})도 위 표대로 분류한다 —
  * fixture로 측면 촬영 흐름을 확인할 수 있게 한다. 지식 검색은 {@code
@@ -54,6 +61,8 @@ public class FixtureAiClient implements AiClient {
   private final byte[] noConcernBody;
   private final byte[] qualityRejectedBody;
   private final Map<String, byte[]> knowledgeBodies;
+  private final byte[] skinStubBody;
+  private final byte[] skinRealBody;
 
   /** 받은 추천 요청 (저장한 분류·설문 라벨이 그대로 가는지 확인용). 최근 것만 보관 */
   private final List<DiseaseRecommendRequest> recommendRequests = new ArrayList<>();
@@ -72,6 +81,8 @@ public class FixtureAiClient implements AiClient {
             "guide", read("fixtures/ai/knowledge/guide.response.json"),
             "research", read("fixtures/ai/knowledge/research.response.json"),
             "label", read("fixtures/ai/knowledge/label.response.json"));
+    this.skinStubBody = read("fixtures/ai/skin-metrics/stub.response.json");
+    this.skinRealBody = read("fixtures/ai/skin-metrics/real.response.example.json");
   }
 
   private static byte[] read(String path) {
@@ -121,6 +132,18 @@ public class FixtureAiClient implements AiClient {
       case QUALITY_REJECTED -> AiResponseParser.disease(diseaseOf(qualityRejectedBody));
       default -> AiResponseParser.disease(diseaseOf(generatedBody));
     };
+  }
+
+  @Override
+  public SkinMetricsResult skinMetrics(SkinMetricsInput input, AiCallContext ctx) {
+    byte[] body =
+        switch (scenario(ctx)) {
+          case AI_DOWN -> throw AiError.of(AiError.Kind.CONNECTION);
+          case MEASURE_FAIL -> throw AiError.http(503, "E3001", "피부 측정 모델을 쓸 수 없어요.");
+          case MEASURE_REAL -> skinRealBody;
+          default -> skinStubBody;
+        };
+    return AiResponseParser.skinMetrics(json.readTree(body));
   }
 
   @Override

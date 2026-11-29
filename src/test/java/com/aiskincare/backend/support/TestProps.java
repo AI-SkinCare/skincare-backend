@@ -13,6 +13,7 @@ public final class TestProps {
   public String aiToken = null;
   public int classifyTimeoutMs = 10000;
   public int recTimeoutMs = 120000;
+  public int skinTimeoutMs = 20000;
   public int healthIntervalMs = 30000;
   public String fixtureScenario = "ok";
   public int workerConcurrency = 1;
@@ -35,6 +36,7 @@ public final class TestProps {
             aiToken,
             classifyTimeoutMs,
             recTimeoutMs,
+            skinTimeoutMs,
             healthIntervalMs,
             fixtureScenario),
         new AppProperties.Queue(workerConcurrency, queueLimit, maxWaitMin),

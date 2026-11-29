@@ -7,6 +7,7 @@ import com.aiskincare.backend.aiclient.AiModels.DiseaseResult;
 import com.aiskincare.backend.aiclient.AiModels.Ingredient;
 import com.aiskincare.backend.aiclient.AiModels.RecommendResult;
 import com.aiskincare.backend.aiclient.AiModels.RoutineStep;
+import com.aiskincare.backend.aiclient.AiModels.SkinMetricsResult;
 import com.aiskincare.backend.common.enums.Concern;
 import com.aiskincare.backend.common.enums.DiseaseLabel;
 import com.aiskincare.backend.common.enums.RecommendationStatus;
@@ -261,6 +262,67 @@ public final class AiResponseParser {
   private static final Set<String> KNOWLEDGE_KINDS = Set.of("guide", "research", "label");
   private static final Set<String> KNOWLEDGE_ORIGINS =
       Set.of("retrieved", "model_selected", "no_match");
+
+  /** analysis_measurements.model_version */
+  private static final int SKIN_MODEL_VERSION_MAX = 80;
+
+  /**
+   * POST /infer/skin-metrics 응답 (추가기획 1.4·1.5). {@code full_face}와 아는 부위의 4개 지표가 0–1 숫자인지 본다.
+   * {@code full_face}가 없거나 지표가 빠지면 위반이고, 다른 부위는 지표가 하나라도 빠지면 그 부위만 버린다. 모르는 부위·지표 밖의 키는 무시한다.
+   * roi_detected는 metrics 키와 같은 정보라 쓰지 않는다.
+   */
+  public static SkinMetricsResult skinMetrics(JsonNode body) {
+    Checker c = new Checker();
+    JsonNode root = c.root(body);
+
+    Map<String, Map<String, Double>> metrics = new LinkedHashMap<>();
+    JsonNode metricsNode = c.object(root.get("metrics"), "metrics");
+    if (metricsNode != null) {
+      for (String roi : SkinMetricsResult.ROIS) {
+        boolean fullFace = SkinMetricsResult.FULL_FACE.equals(roi);
+        String path = "metrics." + roi;
+        JsonNode roiNode = metricsNode.get(roi);
+        if (roiNode == null || roiNode.isNull()) {
+          if (fullFace) c.fail(path, "required");
+          continue;
+        }
+        if (!roiNode.isObject()) {
+          c.fail(path, "not_object");
+          continue;
+        }
+        Map<String, Double> values = new LinkedHashMap<>();
+        boolean complete = true;
+        for (String metric : SkinMetricsResult.METRICS) {
+          JsonNode value = roiNode.get(metric);
+          if (value == null || value.isNull()) {
+            complete = false;
+            if (fullFace) c.fail(path + "." + metric, "required");
+            continue;
+          }
+          Double number = c.number(value, path + "." + metric, 0.0, 1.0);
+          if (number != null) values.put(metric, number);
+        }
+        if (complete && values.size() == SkinMetricsResult.METRICS.size()) {
+          metrics.put(roi, Collections.unmodifiableMap(values));
+        }
+      }
+    }
+
+    Double confidence = c.number(root.get("confidence"), "confidence", 0.0, 1.0);
+    Boolean calibrationApplied = c.bool(root.get("calibration_applied"), "calibration_applied");
+    Boolean stub = c.bool(root.get("is_stub"), "is_stub");
+    String modelVersion =
+        c.string(root.get("model_version"), "model_version", SKIN_MODEL_VERSION_MAX);
+    Double inferenceMs = c.number(root.get("inference_ms"), "inference_ms", 0.0, null);
+    c.throwIfInvalid();
+    return new SkinMetricsResult(
+        Collections.unmodifiableMap(metrics),
+        confidence,
+        calibrationApplied,
+        stub,
+        modelVersion,
+        (int) Math.round(inferenceMs));
+  }
 
   /**
    * POST /knowledge/search (skincare-ai docs/skin-knowledge.md). 앱이 출처 링크를 그대로 열므로 https가 아닌 출처는

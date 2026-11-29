@@ -21,7 +21,11 @@ public class AiClientConfig {
       var ai = props.ai();
       return new HttpAiClient(
           new HttpAiClient.Options(
-              ai.baseUrl(), ai.internalToken(), ai.classifyTimeoutMs(), ai.recTimeoutMs()),
+              ai.baseUrl(),
+              ai.internalToken(),
+              ai.classifyTimeoutMs(),
+              ai.recTimeoutMs(),
+              ai.skinTimeoutMs()),
           json);
     }
     return new FixtureAiClient(props.defaultScenario(), sleeper, json);

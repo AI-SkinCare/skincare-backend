@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import com.aiskincare.backend.aiclient.AiModels.AiCallContext;
 import com.aiskincare.backend.aiclient.AiModels.ClassifyInput;
 import com.aiskincare.backend.aiclient.AiModels.DiseaseRecommendRequest;
+import com.aiskincare.backend.aiclient.AiModels.SkinMetricsInput;
 import com.aiskincare.backend.common.enums.DiseaseLabel;
 import com.aiskincare.backend.common.enums.FixtureScenario;
 import com.aiskincare.backend.common.enums.RecommendationStatus;
@@ -160,5 +161,48 @@ class FixtureAiClientTest {
     var health = ai(FixtureScenario.NO_FACE).health();
     assertThat(health.status()).isEqualTo("ok");
     assertThat(health.diseaseLoaded()).isTrue();
+  }
+
+  private static final SkinMetricsInput SKIN = new SkinMetricsInput(new byte[4], "image/png");
+
+  @Test
+  @DisplayName("(추가기획) 피부 측정: 기본은 stub(데모 값, full_face만), measure-real은 9개 부위·데모 아님")
+  void skinMetrics() {
+    var ai = ai(FixtureScenario.OK);
+    var stub = ai.skinMetrics(SKIN, ctx(null));
+    assertThat(stub.stub()).isTrue();
+    assertThat(stub.metrics()).containsOnlyKeys("full_face");
+    assertThat(ai.skinMetrics(SKIN, ctx(FixtureScenario.UNCERTAIN)).stub()).isTrue();
+    var real = ai.skinMetrics(SKIN, ctx(FixtureScenario.MEASURE_REAL));
+    assertThat(real.stub()).isFalse();
+    assertThat(real.metrics()).hasSize(9);
+    assertThat(real.modelVersion()).isEqualTo("skin_reg_v1");
+  }
+
+  @Test
+  @DisplayName("(추가기획) measure-fail은 측정만 http 오류, ai-down은 connection")
+  void skinMetricsFailures() {
+    var ai = ai(FixtureScenario.OK);
+    AiError fail =
+        catchThrowableOfType(
+            AiError.class, () -> ai.skinMetrics(SKIN, ctx(FixtureScenario.MEASURE_FAIL)));
+    assertThat(fail.kind()).isEqualTo(AiError.Kind.HTTP);
+    AiError down =
+        catchThrowableOfType(
+            AiError.class, () -> ai.skinMetrics(SKIN, ctx(FixtureScenario.AI_DOWN)));
+    assertThat(down.kind()).isEqualTo(AiError.Kind.CONNECTION);
+  }
+
+  @Test
+  @DisplayName("(추가기획) measure-real·measure-fail의 분류·추천은 ok와 같다")
+  void measureScenariosKeepPipeline() {
+    var ai = ai(FixtureScenario.OK);
+    var ok = ai.classify(INPUT, ctx(null));
+    for (var scenario :
+        new FixtureScenario[] {FixtureScenario.MEASURE_REAL, FixtureScenario.MEASURE_FAIL}) {
+      assertThat(ai.classify(INPUT, ctx(scenario))).isEqualTo(ok);
+      assertThat(ai.recommend(REQUEST, ctx(scenario)).status())
+          .isEqualTo(RecommendationStatus.GENERATED);
+    }
   }
 }

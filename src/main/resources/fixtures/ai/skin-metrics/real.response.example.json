@@ -1,0 +1,19 @@
+{
+  "roi_detected": ["full_face", "forehead", "glabella", "eye_left", "eye_right", "cheek_left", "cheek_right", "lip", "chin"],
+  "metrics": {
+    "full_face":   { "moisture": 0.61, "elasticity": 0.74, "pigmentation": 0.38, "pore": 0.45 },
+    "forehead":    { "moisture": 0.58, "elasticity": 0.70, "pigmentation": 0.40, "pore": 0.44 },
+    "glabella":    { "moisture": 0.63, "elasticity": 0.76, "pigmentation": 0.35, "pore": 0.52 },
+    "eye_left":    { "moisture": 0.52, "elasticity": 0.66, "pigmentation": 0.47, "pore": 0.21 },
+    "eye_right":   { "moisture": 0.53, "elasticity": 0.67, "pigmentation": 0.46, "pore": 0.22 },
+    "cheek_left":  { "moisture": 0.55, "elasticity": 0.72, "pigmentation": 0.42, "pore": 0.38 },
+    "cheek_right": { "moisture": 0.57, "elasticity": 0.73, "pigmentation": 0.44, "pore": 0.40 },
+    "lip":         { "moisture": 0.49, "elasticity": 0.81, "pigmentation": 0.33, "pore": 0.10 },
+    "chin":        { "moisture": 0.66, "elasticity": 0.79, "pigmentation": 0.30, "pore": 0.61 }
+  },
+  "confidence": 0.87,
+  "calibration_applied": true,
+  "is_stub": false,
+  "model_version": "skin_reg_v1",
+  "inference_ms": 132
+}

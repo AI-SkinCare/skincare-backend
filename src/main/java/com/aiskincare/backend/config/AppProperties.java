@@ -29,6 +29,7 @@ public record AppProperties(
       String internalToken,
       int classifyTimeoutMs,
       int recTimeoutMs,
+      int skinTimeoutMs,
       int healthIntervalMs,
       String fixtureScenario) {}
 
@@ -58,13 +59,18 @@ public record AppProperties(
       if ("real".equals(ai.mode()) && (isBlank(ai.baseUrl()) || isBlank(ai.internalToken()))) {
         problems.add("AI_MODE=real이면 AI_BASE_URL과 AI_INTERNAL_TOKEN이 필요합니다");
       }
-      if (ai.classifyTimeoutMs() <= 0 || ai.recTimeoutMs() <= 0 || ai.healthIntervalMs() < 1000) {
-        problems.add("AI_CLASSIFY_TIMEOUT_MS·AI_REC_TIMEOUT_MS > 0, AI_HEALTH_INTERVAL_MS ≥ 1000");
+      if (ai.classifyTimeoutMs() <= 0
+          || ai.recTimeoutMs() <= 0
+          || ai.skinTimeoutMs() <= 0
+          || ai.healthIntervalMs() < 1000) {
+        problems.add(
+            "AI_CLASSIFY_TIMEOUT_MS·AI_REC_TIMEOUT_MS·AI_SKIN_TIMEOUT_MS > 0,"
+                + " AI_HEALTH_INTERVAL_MS ≥ 1000");
       }
       if (FixtureScenario.fromCode(ai.fixtureScenario()) == null) {
         problems.add(
             "AI_FIXTURE_SCENARIO: ok | uncertain | no-concern | quality-rejected | no-face"
-                + " | rec-timeout | rec-slow | ai-down");
+                + " | rec-timeout | rec-slow | ai-down | measure-real | measure-fail");
       }
     }
     if (queue == null || queue.workerConcurrency() != 1) {
@@ -87,6 +93,7 @@ public record AppProperties(
               ai.internalToken(),
               ai.classifyTimeoutMs(),
               ai.recTimeoutMs(),
+              ai.skinTimeoutMs(),
               ai.healthIntervalMs(),
               ai.fixtureScenario());
     }

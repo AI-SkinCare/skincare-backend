@@ -6,6 +6,8 @@ import com.aiskincare.backend.aiclient.AiModels.ClassifyInput;
 import com.aiskincare.backend.aiclient.AiModels.DiseaseRecommendRequest;
 import com.aiskincare.backend.aiclient.AiModels.DiseaseRecommendResult;
 import com.aiskincare.backend.aiclient.AiModels.DiseaseResult;
+import com.aiskincare.backend.aiclient.AiModels.SkinMetricsInput;
+import com.aiskincare.backend.aiclient.AiModels.SkinMetricsResult;
 import com.aiskincare.backend.knowledge.Knowledge;
 
 /**
@@ -22,6 +24,9 @@ public interface AiClient {
 
   /** POST /infer/disease — 6종 이미지 분류 */
   DiseaseResult classify(ClassifyInput input, AiCallContext ctx);
+
+  /** POST /infer/skin-metrics — 피부 상태 4개 지표(부위별). 분류와 별개 모델이고 실패해도 분석은 계속한다 */
+  SkinMetricsResult skinMetrics(SkinMetricsInput input, AiCallContext ctx);
 
   /** POST /infer/disease-recommend — 저장한 분류 + 설문 → 추천 또는 보류 */
   DiseaseRecommendResult recommend(DiseaseRecommendRequest request, AiCallContext ctx);

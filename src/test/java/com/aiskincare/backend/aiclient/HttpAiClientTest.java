@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import com.aiskincare.backend.aiclient.AiModels.AiCallContext;
 import com.aiskincare.backend.aiclient.AiModels.ClassifyInput;
 import com.aiskincare.backend.aiclient.AiModels.DiseaseRecommendRequest;
+import com.aiskincare.backend.aiclient.AiModels.SkinMetricsInput;
 import com.aiskincare.backend.common.error.ErrorCode;
 import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpServer;
@@ -209,6 +210,48 @@ class HttpAiClientTest {
     assertThat(body).doesNotContain("device_type");
     caught(() -> client(url).classify(new ClassifyInput(new byte[4], "image/png", "side"), CTX));
     assertThat(seen.get(1).path()).isEqualTo("/infer/disease/side");
+  }
+
+  @Test
+  @DisplayName(
+      "(추가기획) 피부 측정: /infer/skin-metrics에 multipart image + device_type=smartphone, 토큰·요청 ID")
+  void skinMetricsMultipart() throws IOException {
+    String answer =
+        """
+        {"roi_detected":["full_face"],
+         "metrics":{"full_face":{"moisture":0.3,"elasticity":0.5,"pigmentation":0.2,"pore":0.4}},
+         "confidence":0.0,"calibration_applied":false,"is_stub":true,
+         "model_version":"skin_reg_stub","inference_ms":3}
+        """;
+    String url = start((path, body) -> Reply.json(200, answer));
+    var result =
+        client(url)
+            .skinMetrics(
+                new SkinMetricsInput(
+                    new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF}, "image/jpeg"),
+                CTX);
+    assertThat(result.stub()).isTrue();
+    assertThat(result.metrics().get("full_face")).containsEntry("pore", 0.4);
+    Seen request = seen.get(0);
+    assertThat(request.path()).isEqualTo("/infer/skin-metrics");
+    assertThat(request.headers().getFirst("X-Internal-Token")).isEqualTo("internal-test-token");
+    assertThat(request.headers().getFirst("X-Request-Id")).isEqualTo("req-123");
+    assertThat(request.body()).contains("name=\"device_type\"").contains("smartphone");
+    assertThat(request.body()).contains("name=\"image\"; filename=\"image.jpg\"");
+    assertThat(request.body()).contains("Content-Type: image/jpeg");
+    assertThat(request.body()).doesNotContain("include_explanation");
+  }
+
+  @Test
+  @DisplayName("(추가기획) 피부 측정은 AI_SKIN_TIMEOUT_MS를 쓴다 — 넘으면 timeout")
+  void skinMetricsTimeout() throws IOException {
+    String url = start((path, body) -> new Reply(200, "{}", "application/json", 1000));
+    var client =
+        new HttpAiClient(
+            new HttpAiClient.Options(url, "internal-test-token", 5000, 5000, 200), JSON);
+    AiError error =
+        caught(() -> client.skinMetrics(new SkinMetricsInput(new byte[4], "image/png"), CTX));
+    assertThat(error.kind()).isEqualTo(AiError.Kind.TIMEOUT);
   }
 
   @Test

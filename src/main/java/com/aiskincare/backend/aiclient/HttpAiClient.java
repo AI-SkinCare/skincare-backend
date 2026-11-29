@@ -6,6 +6,8 @@ import com.aiskincare.backend.aiclient.AiModels.ClassifyInput;
 import com.aiskincare.backend.aiclient.AiModels.DiseaseRecommendRequest;
 import com.aiskincare.backend.aiclient.AiModels.DiseaseRecommendResult;
 import com.aiskincare.backend.aiclient.AiModels.DiseaseResult;
+import com.aiskincare.backend.aiclient.AiModels.SkinMetricsInput;
+import com.aiskincare.backend.aiclient.AiModels.SkinMetricsResult;
 import com.aiskincare.backend.config.Constants;
 import com.aiskincare.backend.knowledge.Knowledge;
 import java.net.SocketTimeoutException;
@@ -34,7 +36,16 @@ public class HttpAiClient implements AiClient {
   private static final int CLOUDFLARE_ORIGIN_TIMEOUT = 524;
 
   public record Options(
-      String baseUrl, String internalToken, int classifyTimeoutMs, int recTimeoutMs) {}
+      String baseUrl,
+      String internalToken,
+      int classifyTimeoutMs,
+      int recTimeoutMs,
+      int skinTimeoutMs) {
+    /** 측정 타임아웃을 따로 두지 않으면 분류와 같다 */
+    public Options(String baseUrl, String internalToken, int classifyTimeoutMs, int recTimeoutMs) {
+      this(baseUrl, internalToken, classifyTimeoutMs, recTimeoutMs, classifyTimeoutMs);
+    }
+  }
 
   private record Raw(int status, byte[] body) {}
 
@@ -43,6 +54,7 @@ public class HttpAiClient implements AiClient {
   private final RestClient healthClient;
   private final RestClient classifyClient;
   private final RestClient recClient;
+  private final RestClient skinClient;
 
   public HttpAiClient(Options options, JsonMapper json) {
     this.options = options;
@@ -50,6 +62,7 @@ public class HttpAiClient implements AiClient {
     this.healthClient = client(Constants.AI_HEALTH_TIMEOUT);
     this.classifyClient = client(Duration.ofMillis(options.classifyTimeoutMs()));
     this.recClient = client(Duration.ofMillis(options.recTimeoutMs()));
+    this.skinClient = client(Duration.ofMillis(options.skinTimeoutMs()));
   }
 
   private RestClient client(Duration timeout) {
@@ -91,22 +104,9 @@ public class HttpAiClient implements AiClient {
   /** multipart image와 선택형 설명 요청 (TRD §12.3, gradcam-contract). Content-Type은 시그니처로 판별한 값 */
   @Override
   public DiseaseResult classify(ClassifyInput input, AiCallContext ctx) {
-    String filename = "image/png".equals(input.mimeType()) ? "image.png" : "image.jpg";
-    HttpHeaders fileHeaders = new HttpHeaders();
-    fileHeaders.setContentType(MediaType.parseMediaType(input.mimeType()));
-    fileHeaders.setContentDispositionFormData("image", filename);
     MultiValueMap<String, Object> parts = new LinkedMultiValueMap<>();
     parts.add("include_explanation", "true");
-    parts.add(
-        "image",
-        new HttpEntity<>(
-            new ByteArrayResource(input.image()) {
-              @Override
-              public String getFilename() {
-                return filename;
-              }
-            },
-            fileHeaders));
+    parts.add("image", imagePart(input.image(), input.mimeType()));
     JsonNode body =
         send(
             classifyClient,
@@ -116,6 +116,23 @@ public class HttpAiClient implements AiClient {
             parts,
             MediaType.MULTIPART_FORM_DATA);
     return AiResponseParser.disease(body);
+  }
+
+  /** multipart image + device_type(앱은 스마트폰만 지원 — 고정값). 응답은 검증만 하고 점수 계산은 analyses가 한다 */
+  @Override
+  public SkinMetricsResult skinMetrics(SkinMetricsInput input, AiCallContext ctx) {
+    MultiValueMap<String, Object> parts = new LinkedMultiValueMap<>();
+    parts.add("device_type", "smartphone");
+    parts.add("image", imagePart(input.image(), input.mimeType()));
+    JsonNode body =
+        send(
+            skinClient,
+            HttpMethod.POST,
+            "/infer/skin-metrics",
+            authHeaders(ctx.requestId()),
+            parts,
+            MediaType.MULTIPART_FORM_DATA);
+    return AiResponseParser.skinMetrics(body);
   }
 
   @Override
@@ -130,6 +147,22 @@ public class HttpAiClient implements AiClient {
             payload,
             MediaType.APPLICATION_JSON);
     return AiResponseParser.diseaseRecommend(body);
+  }
+
+  /** 파일 이름·Content-Type은 시그니처로 판별한 형식을 따른다 */
+  private static HttpEntity<ByteArrayResource> imagePart(byte[] image, String mimeType) {
+    String filename = "image/png".equals(mimeType) ? "image.png" : "image.jpg";
+    HttpHeaders fileHeaders = new HttpHeaders();
+    fileHeaders.setContentType(MediaType.parseMediaType(mimeType));
+    fileHeaders.setContentDispositionFormData("image", filename);
+    return new HttpEntity<>(
+        new ByteArrayResource(image) {
+          @Override
+          public String getFilename() {
+            return filename;
+          }
+        },
+        fileHeaders);
   }
 
   private Consumer<HttpHeaders> authHeaders(String requestId) {

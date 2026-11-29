@@ -51,6 +51,39 @@ public final class AiModels {
     }
   }
 
+  public record SkinMetricsInput(byte[] image, String mimeType) {}
+
+  /**
+   * POST /infer/skin-metrics 결과 (추가기획 1.5). metrics는 부위 → 4개 지표(0–1, AI 원본). {@code full_face}는 항상
+   * 있고, 4개 지표를 모두 가진 아는 부위만 {@link #ROIS} 순서로 담는다. 점수·등급은 analyses 쪽에서 계산한다.
+   */
+  public record SkinMetricsResult(
+      Map<String, Map<String, Double>> metrics,
+      double confidence,
+      boolean calibrationApplied,
+      boolean stub,
+      String modelVersion,
+      int inferenceMs) {
+    public static final String FULL_FACE = "full_face";
+
+    /** 지표 키 — 응답·저장 순서 */
+    public static final List<String> METRICS =
+        List.of("moisture", "elasticity", "pigmentation", "pore");
+
+    /** AI가 아는 부위 (skincare-ai server/skin_regressor.py ROIS) — 이 밖의 부위는 무시한다 */
+    public static final List<String> ROIS =
+        List.of(
+            FULL_FACE,
+            "forehead",
+            "glabella",
+            "eye_left",
+            "eye_right",
+            "cheek_left",
+            "cheek_right",
+            "lip",
+            "chin");
+  }
+
   public record Explanation(
       boolean available,
       String method,

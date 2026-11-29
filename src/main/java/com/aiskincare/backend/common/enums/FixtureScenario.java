@@ -11,7 +11,11 @@ public enum FixtureScenario implements CodedEnum {
   NO_FACE("no-face"),
   REC_TIMEOUT("rec-timeout"),
   REC_SLOW("rec-slow"),
-  AI_DOWN("ai-down");
+  AI_DOWN("ai-down"),
+  /** 분류·추천은 ok와 같고, 피부 측정만 실제 모델 형태(데모 아님, 5개 부위) */
+  MEASURE_REAL("measure-real"),
+  /** 분류·추천은 ok와 같고, 피부 측정만 실패 */
+  MEASURE_FAIL("measure-fail");
 
   private final String code;
 
