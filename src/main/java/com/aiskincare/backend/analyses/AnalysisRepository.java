@@ -297,6 +297,42 @@ public class AnalysisRepository {
         .list();
   }
 
+  /** 비교 대상 측정 (추가기획 1.4 trend) */
+  public record ComparableMeasurement(
+      String analysisId, Instant createdAt, Map<String, Double> fullFace, int overallScore) {}
+
+  /**
+   * {id}보다 앞선(created_at, id 순) 같은 사용자의 분석 중 measured·데모 아님·같은 촬영 구도인 가장 최근 것. captureView가 없는 설문은
+   * 정면으로 본다(기존 앱 호환).
+   */
+  public Optional<ComparableMeasurement> previousComparable(
+      String analysisId, long userId, String captureView) {
+    return jdbc.sql(
+            """
+            SELECT a.id, a.created_at, m.metrics, m.overall_score
+            FROM analyses a
+            JOIN analysis_measurements m ON m.analysis_id = a.id
+            JOIN surveys s ON s.analysis_id = a.id
+            WHERE a.user_id = :userId
+              AND m.status = 'measured' AND NOT m.is_demo
+              AND COALESCE(s.payload ->> 'captureView', 'front') = :view
+              AND (a.created_at, a.id) < (SELECT created_at, id FROM analyses WHERE id = :id)
+            ORDER BY a.created_at DESC, a.id DESC
+            LIMIT 1
+            """)
+        .param("id", analysisId)
+        .param("userId", userId)
+        .param("view", captureView)
+        .query(
+            (rs, i) ->
+                new ComparableMeasurement(
+                    rs.getString("id"),
+                    instant(rs, "created_at"),
+                    rawMetrics(rs.getString("metrics")).get(SkinMetricsResult.FULL_FACE),
+                    rs.getInt("overall_score")))
+        .optional();
+  }
+
   public long count(long userId) {
     return jdbc.sql("SELECT COUNT(*) FROM analyses WHERE user_id = :userId")
         .param("userId", userId)

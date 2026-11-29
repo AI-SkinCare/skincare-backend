@@ -104,7 +104,8 @@ class CommonIT extends IntegrationTestBase {
             "/api/v1/analyses/{id}",
             "/api/v1/analyses/{id}/recommendation/retry",
             "/api/v1/system/status");
-    assertThat(paths).doesNotContain("/api/v1/analyses/{id}/trend");
+    // 추가기획 1.4: 이전 측정과 비교 API를 다시 추가
+    assertThat(paths).contains("/api/v1/analyses/{id}/trend");
     JsonNode schemas = doc.get("components").get("schemas");
     assertThat(schemas.has("ErrorEnvelope")).isTrue();
     assertThat(schemas.has("AuthUser")).as("@CurrentUser 매개변수가 API에 노출됨").isFalse();

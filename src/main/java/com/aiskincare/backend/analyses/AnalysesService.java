@@ -6,14 +6,17 @@ import com.aiskincare.backend.aiclient.AiErrorMapper;
 import com.aiskincare.backend.aiclient.AiModels.AiCallContext;
 import com.aiskincare.backend.aiclient.AiModels.ClassifyInput;
 import com.aiskincare.backend.aiclient.AiModels.DiseaseResult;
+import com.aiskincare.backend.aiclient.AiModels.SkinMetricsResult;
 import com.aiskincare.backend.aiclient.FixtureScenarioStore;
 import com.aiskincare.backend.analyses.AnalysisPresenter.QueueInfo;
 import com.aiskincare.backend.analyses.AnalysisRows.AnalysisRow;
 import com.aiskincare.backend.analyses.dto.AnalysisResponses.AnalysisList;
 import com.aiskincare.backend.analyses.dto.AnalysisResponses.AnalysisView;
 import com.aiskincare.backend.analyses.dto.AnalysisResponses.PageInfo;
+import com.aiskincare.backend.analyses.dto.AnalysisResponses.TrendView;
 import com.aiskincare.backend.common.enums.AnalysisStatus;
 import com.aiskincare.backend.common.enums.FixtureScenario;
+import com.aiskincare.backend.common.enums.TrendReason;
 import com.aiskincare.backend.common.error.ApiException;
 import com.aiskincare.backend.common.error.ErrorCode;
 import com.aiskincare.backend.common.util.Ulid;
@@ -123,6 +126,35 @@ public class AnalysesService {
     }
     log.atInfo().addKeyValue("analysisId", analysisId).log("recommendation_retry_requested");
     return findOne(userId, analysisId);
+  }
+
+  /**
+   * 추가기획 1.4 API 14 — 이번 측정이 실측(measured·데모 아님)이면 같은 구도의 직전 실측과 좋은 방향 점수로 비교한다. 비교할 수 없어도 200이다.
+   */
+  public TrendView trend(long userId, String analysisId) {
+    AnalysisRow analysis = owned(userId, analysisId);
+    SkinMeasurement measurement = analyses.measurement(analysisId).orElse(null);
+    if (measurement == null || !measurement.measured()) {
+      return AnalysisPresenter.notComparable(TrendReason.CURRENT_NOT_MEASURED, null);
+    }
+    if (measurement.demo()) {
+      return AnalysisPresenter.notComparable(TrendReason.CURRENT_IS_DEMO, null);
+    }
+    var survey = analyses.survey(analysisId).orElseThrow(() -> new ApiException(ErrorCode.E4003));
+    String view = survey.captureView() == null ? "front" : survey.captureView();
+    var current =
+        new AnalysisRepository.ComparableMeasurement(
+            analysisId,
+            analysis.createdAt(),
+            measurement.metrics().get(SkinMetricsResult.FULL_FACE),
+            measurement.overallScore());
+    return analyses
+        .previousComparable(analysisId, userId, view)
+        .map(previous -> AnalysisPresenter.trend(current, previous))
+        .orElseGet(
+            () ->
+                AnalysisPresenter.notComparable(
+                    TrendReason.NO_PREVIOUS, AnalysisPresenter.trendPoint(current)));
   }
 
   /** TRD §10.4 — created_at DESC, id DESC */

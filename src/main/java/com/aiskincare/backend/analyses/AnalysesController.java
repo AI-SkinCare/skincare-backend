@@ -4,6 +4,7 @@ import com.aiskincare.backend.aiclient.AiModels.AiCallContext;
 import com.aiskincare.backend.aiclient.FixtureScenarioStore;
 import com.aiskincare.backend.analyses.dto.AnalysisResponses.AnalysisList;
 import com.aiskincare.backend.analyses.dto.AnalysisResponses.AnalysisView;
+import com.aiskincare.backend.analyses.dto.AnalysisResponses.TrendView;
 import com.aiskincare.backend.analyses.dto.AnalysisSubmissionForm;
 import com.aiskincare.backend.common.error.ApiException;
 import com.aiskincare.backend.common.error.ErrorCode;
@@ -103,6 +104,13 @@ public class AnalysesController {
   @GetMapping("/{id}")
   public ApiEnvelope<AnalysisView> findOne(@CurrentUser AuthUser user, @PathVariable String id) {
     return ApiEnvelope.ok(analyses.findOne(user.id(), ulid(id)));
+  }
+
+  @Operation(summary = "이전 측정과 비교 — 같은 구도의 직전 실측(데모 제외)과 좋은 방향 점수 차이 (SCR-11)")
+  @ApiErrorCodes(ErrorCode.E4003)
+  @GetMapping("/{id}/trend")
+  public ApiEnvelope<TrendView> trend(@CurrentUser AuthUser user, @PathVariable String id) {
+    return ApiEnvelope.ok(analyses.trend(user.id(), ulid(id)));
   }
 
   @Operation(summary = "실패한 추천 재요청 — 저장한 분류로 추천만 다시 (FR-ANA-04)")

@@ -2,6 +2,7 @@ package com.aiskincare.backend.analyses;
 
 import com.aiskincare.backend.aiclient.AiModels.DiseaseResult;
 import com.aiskincare.backend.aiclient.AiModels.SkinMetricsResult;
+import com.aiskincare.backend.analyses.AnalysisRepository.ComparableMeasurement;
 import com.aiskincare.backend.analyses.AnalysisRepository.ListRow;
 import com.aiskincare.backend.analyses.AnalysisRepository.MeasurementSummaryRow;
 import com.aiskincare.backend.analyses.AnalysisRows.AnalysisRow;
@@ -16,11 +17,16 @@ import com.aiskincare.backend.analyses.dto.AnalysisResponses.MeasurementSummary;
 import com.aiskincare.backend.analyses.dto.AnalysisResponses.MetricScore;
 import com.aiskincare.backend.analyses.dto.AnalysisResponses.Recommendation;
 import com.aiskincare.backend.analyses.dto.AnalysisResponses.RoiScore;
+import com.aiskincare.backend.analyses.dto.AnalysisResponses.TrendDelta;
+import com.aiskincare.backend.analyses.dto.AnalysisResponses.TrendPoint;
+import com.aiskincare.backend.analyses.dto.AnalysisResponses.TrendScores;
+import com.aiskincare.backend.analyses.dto.AnalysisResponses.TrendView;
 import com.aiskincare.backend.common.enums.AnalysisStatus;
 import com.aiskincare.backend.common.enums.MeasurementRoi;
 import com.aiskincare.backend.common.enums.MeasurementStatus;
 import com.aiskincare.backend.common.enums.RecommendationStatus;
 import com.aiskincare.backend.common.enums.SkinMetric;
+import com.aiskincare.backend.common.enums.TrendReason;
 import com.aiskincare.backend.common.error.ErrorCode;
 import com.aiskincare.backend.common.util.TimeUtil;
 import java.util.ArrayList;
@@ -180,5 +186,38 @@ public final class AnalysisPresenter {
         row.concerns(),
         row.skinConditionScore(),
         measurementSummary(row.measurement()));
+  }
+
+  // ── 이전 측정과 비교 (추가기획 1.4, API 14) ──
+
+  static TrendView notComparable(TrendReason reason, TrendPoint current) {
+    return new TrendView(false, reason, current, null, null);
+  }
+
+  static TrendPoint trendPoint(ComparableMeasurement m) {
+    var scores = MeasurementScores.scores(m.fullFace());
+    return new TrendPoint(
+        m.analysisId(),
+        TimeUtil.toIsoUtc(m.createdAt()),
+        m.overallScore(),
+        new TrendScores(
+            scores.get(SkinMetric.MOISTURE),
+            scores.get(SkinMetric.ELASTICITY),
+            scores.get(SkinMetric.PIGMENTATION),
+            scores.get(SkinMetric.PORE)));
+  }
+
+  /** delta는 좋은 방향 점수의 차이 — 양수가 항상 좋아짐 */
+  static TrendView trend(ComparableMeasurement current, ComparableMeasurement previous) {
+    TrendPoint now = trendPoint(current);
+    TrendPoint before = trendPoint(previous);
+    var delta =
+        new TrendDelta(
+            now.overallScore() - before.overallScore(),
+            now.scores().moisture() - before.scores().moisture(),
+            now.scores().elasticity() - before.scores().elasticity(),
+            now.scores().pigmentation() - before.scores().pigmentation(),
+            now.scores().pore() - before.scores().pore());
+    return new TrendView(true, null, now, before, delta);
   }
 }

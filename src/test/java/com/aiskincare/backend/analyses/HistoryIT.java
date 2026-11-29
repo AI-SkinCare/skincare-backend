@@ -140,9 +140,12 @@ class HistoryIT extends IntegrationTestBase {
   }
 
   @Test
-  @DisplayName("(개정) 추이 API는 없어졌다 → 404")
-  void trendRemoved() {
+  @DisplayName("(추가기획) 추이 API를 다시 추가 — 측정 행이 없는 구버전(시드) 분석은 200 current_not_measured")
+  void trendOfLegacyRow() {
     Res res = http.get("/api/v1/analyses/" + ids.get(0) + "/trend").bearer(me.accessToken()).send();
-    assertThat(res.status()).isEqualTo(404);
+    assertThat(res.status()).isEqualTo(200);
+    assertThat(res.data().get("comparable").booleanValue()).isFalse();
+    assertThat(res.data().get("reason").stringValue()).isEqualTo("current_not_measured");
+    assertThat(res.data().get("current").isNull()).isTrue();
   }
 }

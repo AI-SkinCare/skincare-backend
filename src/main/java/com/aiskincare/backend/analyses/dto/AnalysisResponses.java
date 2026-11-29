@@ -16,6 +16,7 @@ import com.aiskincare.backend.common.enums.MeasurementUnavailableReason;
 import com.aiskincare.backend.common.enums.RecommendationStatus;
 import com.aiskincare.backend.common.enums.SkinMetric;
 import com.aiskincare.backend.common.enums.SkinType;
+import com.aiskincare.backend.common.enums.TrendReason;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
@@ -158,4 +159,39 @@ public final class AnalysisResponses {
       @Schema(example = "1", description = "ceil(totalItems / size), 0건이면 0") long totalPages) {}
 
   public record AnalysisList(List<ListItem> items, PageInfo page) {}
+
+  /** 좋은 방향 점수(summary[].score) — 비교 화면의 막대 두 개에 그대로 쓴다 */
+  public record TrendScores(
+      @Schema(example = "61") int moisture,
+      @Schema(example = "74") int elasticity,
+      @Schema(example = "62") int pigmentation,
+      @Schema(example = "55") int pore) {}
+
+  public record TrendPoint(
+      @Schema(example = ULID_EXAMPLE) String analysisId,
+      @Schema(example = "2026-10-15T09:12:33Z") String createdAt,
+      @Schema(example = "63") int overallScore,
+      TrendScores scores) {}
+
+  /** current − previous의 좋은 방향 점수 차이. 양수 = 좋아짐 (색소침착·모공도 같다) */
+  public record TrendDelta(
+      @Schema(example = "3") int overallScore,
+      @Schema(example = "7") int moisture,
+      @Schema(example = "2") int elasticity,
+      @Schema(example = "2") int pigmentation,
+      @Schema(example = "2") int pore) {}
+
+  /**
+   * GET /analyses/{id}/trend (추가기획 1.4, API 14) — {id}보다 앞선 같은 사용자의 분석 중 비교할 수 있는 가장 최근 것과 비교한다. 비교
+   * 조건: measured, 데모 아님, 같은 촬영 구도. 앱은 comparable로 "이전 측정과 비교" 링크를 보일지 정한다.
+   */
+  public record TrendView(
+      boolean comparable,
+      @Schema(nullable = true, description = "comparable=false일 때만") TrendReason reason,
+      @Schema(
+              nullable = true,
+              description = "current_not_measured·current_is_demo이면 null, no_previous면 있음")
+          TrendPoint current,
+      @Schema(nullable = true, description = "comparable=false면 null") TrendPoint previous,
+      @Schema(nullable = true, description = "comparable=false면 null") TrendDelta delta) {}
 }
