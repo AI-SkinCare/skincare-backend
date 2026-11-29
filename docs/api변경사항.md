@@ -2,7 +2,7 @@
 
 백엔드 API(`/api/v1`)를 한곳에서 확인하는 문서입니다. **1절은 현재 API 전체**, **2절은 이전과 달라진 점**, **3절은 앱에서 할 일**입니다.
 
-- 현재 기준: 2026-11-23, `develop` (10-16 분류·추천 전환 이후 11-12 품질 보류·생성 출처, 11-13 Grad-CAM, 11-17 증상 설문, 11-18 Android, 11-23 fixture `quality-rejected`까지 반영)
+- 현재 기준: 2026-11-29, `develop` (10-16 분류·추천 전환 이후 11-12 품질 보류·생성 출처, 11-13 Grad-CAM, 11-17 증상 설문, 11-18 Android, 11-23 fixture `quality-rejected`, 11-24 측면 사진·피부 자료 검색·성분 출처까지 반영)
 - 실제 동작 기준: Swagger `/api/docs` (JSON `/api/docs-json`)
 - 상세 규칙: [TRD](TRD.md) §7·§9–§14, 앱 연동 규칙: [ios-integration.md](ios-integration.md), 추가 계약: [추천 보류·출처](ai-generation-contract.md), [Grad-CAM](gradcam-contract.md)
 - 팀 공식 명세 SC-03(`skincare-ai/docs/project/03-api-spec.md`)은 아직 10-16 전환 전 내용입니다
@@ -24,12 +24,13 @@
 | 4 | POST | `/auth/logout` | 필요 | 204 | 로그아웃 (리프레시 토큰 폐기) | — |
 | 5 | GET | `/users/me` | 필요 | 200 | 내 정보 | — |
 | 6 | DELETE | `/users/me` | 필요 | 204 | 탈퇴 (모든 데이터 즉시 삭제) | — |
-| 7 | POST | `/analyses` | 필요 | 202 | 사진 + 설문 제출 → 이미지 분류 → 추천 대기열 등록 | 설문 `avoidIngredients`(11-12)·`symptomProfile`(11-17), 응답 `generation`(11-12)·`disease.explanation`(11-13) |
+| 7 | POST | `/analyses` | 필요 | 202 | 사진 + 설문 제출 → 이미지 분류 → 추천 대기열 등록 | 설문 `avoidIngredients`(11-12)·`symptomProfile`(11-17)·`captureView`(11-24), 응답 `generation`(11-12)·`disease.explanation`(11-13)·`ingredients[].evidence`(11-24) |
 | 8 | GET | `/analyses` | 필요 | 200 | 이력 목록 (최신순) | `recommendationStatus`에 `quality_rejected`(11-12). 이력의 `disease.explanation`은 항상 `null` |
 | 9 | GET | `/analyses/{id}` | 필요 | 200 | 결과·진행 상태 (분류 + 추천 또는 보류) | 7번 응답과 같음 |
 | 10 | POST | `/analyses/{id}/recommendation/retry` | 필요 | 202 | 실패한 추천 재요청 | 7번 응답과 같음 (설명을 다시 만들지 않음) |
 | 11 | DELETE | `/analyses/{id}` | 필요 | 204 | 이력 삭제 | — |
-| 12 | GET | `/system/status` | 없음 | 200 | AI 가용 여부·대기열 상태 | — |
+| 12 | GET | `/system/status` | 없음 | 200 | AI 가용 여부·대기열 상태 | `sideCaptureAvailable`(11-24) |
+| 13 | POST | `/knowledge/search` | 필요 | 200 | 피부 자료 검색 (출처 포함) | **신규**(11-24) |
 | — | GET | ~~`/analyses/{id}/trend`~~ | — | — | 직전 분석 대비 변화 | 10-16 **삭제** |
 
 ### 1.2 공통 규칙
@@ -96,6 +97,7 @@
   | `note` | 선택 | 300자 이하 |
   | `avoidIngredients` | 선택 | 피할 성분. 최대 30개, 각 1–100자(앞뒤 공백 제거), 같은 이름은 하나로. AI에 같은 이름으로 전달 |
   | `symptomProfile` | 선택 | 현재 피부 상태 자가 보고(아래). 저장만 하고 **분류 점수·성분 추천에는 쓰지 않음** |
+  | `captureView` | 선택 | 촬영 구도 `front` · `side`. `side`는 측면 모델로 분류하며 `/system/status`의 `sideCaptureAvailable`이 `false`면 503 E3001("측면 분석 모델이 아직 준비되지 않았어요."). 미입력은 정면이고 응답 `survey`에 키가 없음 |
 
   - "잘 모르겠어요"처럼 답하지 않은 선택 항목은 키를 빼고 보냅니다. 미입력 배열은 빈 배열과 같습니다
   - `symptomProfile` 항목(모두 선택, 미응답 항목은 생략. `false`와 `"none"`은 명시적 답변)
@@ -112,7 +114,7 @@
 - 응답 202: `AnalysisView` (§1.4)
 - 오류
   - 429 E4004: 진행 중 분석 있음 / 일일 20건 초과
-  - 503 E3003: 대기열 가득 / 503 E3001: AI 점검 중
+  - 503 E3003: 대기열 가득 / 503 E3001: AI 점검 중·측면 모델 없음(`captureView: side`)
   - 413 E2003: 10MB 초과 / 415 E2004: JPEG·PNG 아님
   - 422 E2002: 해상도 부족·사진 디코딩 실패 / 422 E2001: 얼굴 미검출(AI 미구현)
   - 422 E4002: 입력 오류
@@ -139,9 +141,31 @@
 - 오류: 404 E4003
 
 #### 12) `GET /system/status`
-- 응답 200: `{ aiAvailable, queueLength, estimatedWaitSec, checkedAt }`
+- 응답 200: `{ aiAvailable, sideCaptureAvailable, queueLength, estimatedWaitSec, checkedAt }`
+  - `sideCaptureAvailable`: 측면 사진 분석 가능 여부. `false`면 측면 촬영을 막습니다
   - `queueLength`: `QUEUED` 건수, `estimatedWaitSec`: round(queueLength × 최근 평균 추천ms / 1000)
   - `checkedAt`은 첫 헬스체크 전이면 `null`
+
+#### 13) `POST /knowledge/search` — 피부 자료 검색
+- 요청: `{ "query": "보습제는 어떻게 고르나요?", "kind": "guide" }`
+  - `query`: 2–160자(앞뒤 공백 제거 후), `kind`: `guide`(관리 안내, 기본) · `research`(연구 문헌) · `label`(제품 라벨)
+- 응답 200
+  ```json
+  { "kind": "guide", "asOf": "2026-11-24", "origin": "retrieved",
+    "answer": "…", "answerSourceId": "AAD_DRY",
+    "sources": [{ "id": "AAD_DRY", "title": "…", "text": "…", "publisher": "미국피부과학회",
+                  "url": "https://www.aad.org/…", "date": "…" }] }
+  ```
+
+  | 필드 | 설명 |
+  |---|---|
+  | `origin` | `retrieved`(검색 순위) · `model_selected`(AI가 후보 중 문단을 고름) · `no_match`(직접 답하는 문단 없음) |
+  | `answer` | 답변 문단 또는 안내 문장. 자료 원문 그대로이며 생성한 의학 문장이 아님 |
+  | `answerSourceId` | 답변 문단의 `sources[].id`. 문헌·라벨 목록과 `no_match`에서는 `null` |
+  | `sources` | 출처 목록. **`url`은 항상 https**(서버가 그 밖의 링크는 뺌). `asOf`는 자료 수집일 |
+
+- 검색 결과는 참고 자료입니다. 개인 진단이나 성분 효능 판정으로 표시하지 않습니다. 검색어는 서버에 저장하지 않습니다
+- 오류: 401 E1001(로그인 필요), 422 E4002(검색어 길이·kind), 503 E3001(AI 연결 실패·응답 지연), 500 E4001(AI 응답 형식 위반)
 
 ### 1.4 분석 응답 `AnalysisView`
 
@@ -265,6 +289,7 @@
 **추천 객체 (`recommendation`)**: `skinType`·`concerns`(code + label), `ingredients`, `routine`, `reasoning`, `answer`, `inputNotes`, `disclaimer`, `filtered`, `usedFallback`, `modelVersion`, `inferenceMs`
 
 - `ingredients`는 개수가 가변입니다. `purpose`가 `null`이면 성분명만 표시합니다. `purposeSource`·`purposeStatus`는 선택 필드입니다
+- `ingredients[].evidence`(11-24, 선택): 근거 자료와 연결된 추천(`generation.evidenceStatus=source_linked`)에서만 있고 그 밖에는 `null`입니다. `{ claimId, version, effect, limitations, usageConditions: string[], sources: [{ title, url, kind, summary }] }` — `url`은 항상 https. 추천 생성 시점의 근거로 저장되며 효능 보장이 아닙니다
 - `routine.time`은 `morning` · `evening` · `daily` · `weekly` · `anytime` 중 하나입니다
 - `reasoning`은 생성된 설명이지 임상 검증 결과가 아닙니다. `filtered`는 화면에 표시하지 않습니다
 - 추천 `modelVersion`은 최대 160자입니다
@@ -282,11 +307,24 @@
 | `no-face` | 제출 422 E2001 |
 | `ai-down` | 제출 503 E3001 |
 
-fixture 응답에는 Grad-CAM 설명이 없습니다(`disease.explanation: null`). 히트맵 화면은 실제 AI 서버로 확인합니다.
+fixture 응답에는 Grad-CAM 설명과 성분 출처(`evidence`)가 없습니다. 히트맵·출처 화면은 실제 AI 서버로 확인합니다.
+
+- 측면 사진: fixture는 `sideCaptureAvailable: true`이고, `captureView: side` 제출도 위 표대로 분류합니다
+- 피부 자료 검색: 검색어와 무관하게 kind별로 같은 응답(AI 검색 DB를 실제 실행한 기록)을 돌려줍니다. `ai-down`(서버 설정)이면 503 E3001
 
 ---
 
 ## 2. 이전과 달라진 점
+
+### 2026-11-29 — 피부 자료 검색 응답 검증·fixture (계약 같음)
+
+AI 검색 응답을 서버가 필드별로 검사하고 https가 아닌 출처를 뺍니다. 답변 문단의 출처(`answerSourceId`)가 목록에 없으면 500 E4001입니다. AI 지연·연결 실패는 20초 안에 503 E3001로 돌려줍니다. fixture로 측면 사진과 피부 자료 검색을 확인할 수 있습니다.
+
+### 2026-11-24 — 측면 사진·피부 자료 검색·성분 출처 (추가 변경)
+
+- 설문 `captureView`(`front`·`side`)를 추가했습니다. 측면은 측면 모델로 분류하며 `/system/status`의 `sideCaptureAvailable`이 `false`면 503 E3001입니다
+- `POST /knowledge/search`(로그인 필요)를 추가했습니다(§1.3 13번)
+- 추천 성분에 선택 필드 `evidence`를 추가했습니다. 기존 JSONB에 저장해 DB 마이그레이션은 없습니다
 
 ### 2026-11-23 — 개발용 fixture `quality-rejected` 추가 (API 변경 없음)
 
@@ -517,15 +555,18 @@ iOS 앱이 2026-10-17에 반영했습니다(skincare-frontend `docs/patch/02_pip
 
 ### 3.2 11월 추가 변경
 
-2026-11-23 skincare-frontend 원격 브랜치 기준입니다. 앱 빌드·화면은 각 담당자가 확인합니다.
+2026-11-29 skincare-frontend 원격 기준입니다. 11-27·11-28에 `fix/ai-response-flow`가 PR #2·#3으로 `chore/ios-project-setup`에 합쳐져 iOS 브랜치 갈라짐은 해결됐습니다. 앱 빌드·화면은 각 담당자가 확인합니다.
 
-| 항목 | iOS `fix/ai-response-flow` | iOS `chore/ios-project-setup` | Android `fix/ai-response-flow` |
-|---|---|---|---|
-| `quality_rejected` 보류·`generation` 출처 표시 (11-12) | 있음 | **없음** | 있음 |
-| `avoidIngredients` 입력 (11-12) | 있음 | **없음** | 있음 |
-| `disease.explanation` 히트맵 (11-13) | 있음 | **없음** | 있음 |
-| `symptomProfile` 설문 (11-17) | 있음 | **없음** | 있음 |
-| `X-Client: android` (11-18) | — | — | 있음 |
+| 항목 | iOS·Android (`chore/ios-project-setup`) |
+|---|---|
+| `quality_rejected` 보류·`generation` 출처 표시 (11-12) | 있음 |
+| `avoidIngredients` 입력 (11-12) | 있음 |
+| `disease.explanation` 히트맵 (11-13) | 있음 |
+| `symptomProfile` 설문 (11-17) | 있음 |
+| `X-Client: android` (11-18) | Android 있음 |
+| `captureView`·`sideCaptureAvailable` 측면 촬영 (11-24) | 있음 |
+| `POST /knowledge/search` 피부 자료 검색 (11-24) | 있음 — **운영 백엔드에 11-29 develop 배포 후 동작**(그 전 운영은 404) |
+| `ingredients[].evidence` 성분 출처 (11-24) | 있음 |
 
-- [ ] **iOS 두 브랜치 통합**: `chore/ios-project-setup`(얼굴 가이드 촬영, 설문 전 항목 응답, Release 주소·TestFlight)에는 11월 계약이 없습니다. `fix/ai-response-flow`와 합친 뒤 develop에 올리고 TestFlight는 합친 버전으로 올립니다
+- [ ] 앱 코드가 skincare-frontend `develop`·`main`에 없습니다(README만). `chore/ios-project-setup`을 `develop`에 올립니다
 - [ ] (선택) 앱 개발 실행 인자 `-FixtureScenario`에 `quality-rejected` 추가 — 품질 보류 화면 확인용

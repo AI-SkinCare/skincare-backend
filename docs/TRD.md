@@ -25,6 +25,8 @@
 | 2026-11-12 | 사용자 요청: `quality_rejected` 보류, `generation` 출처·품질 정보, 성분 purpose 출처, `avoidIngredients` 설문, 모델 버전 160자. 상세 계약은 [ai-generation-contract.md](ai-generation-contract.md). V3는 기존 행을 보존한다. |
 | 2026-11-13 | 사용자 요청: 선택형 Grad-CAM 참고 영역. 분류 호출에 `include_explanation=true`, 접수·상세 `disease.explanation`, nullable JSONB V4. 이력은 히트맵 제외. 상세 검증·호환 계약은 [gradcam-contract.md](gradcam-contract.md). |
 | 2026-11-17 | 사용자 요청: 분류 후보로 검토할 현재 피부 상태를 선택 설문 `survey.symptomProfile`로 접수한다. [설문 계약](#선택-설문-현재-피부-상태)을 따른다. |
+| 2026-11-24 | 김우주: 측면 사진 `survey.captureView`(`front`·`side`) → 측면은 AI `/infer/disease/side`(DINOv2), 측면 모델이 없으면 503 E3001. `/system/status`에 `sideCaptureAvailable`. 피부 자료 검색 `POST /knowledge/search`(§12.8), 추천 성분의 출처 `ingredients[].evidence` 저장(기존 JSONB, 마이그레이션 없음). |
+| 2026-11-29 | §12.8 지식 검색 AI 응답을 필드별 검증(https 출처만, 답변 출처 일치), 분류용 타임아웃·요청 ID 전달, 동기 요청 오류 규칙(§12.5 분류 열). §12.7 fixture: 측면 모델 있음, 지식 검색 kind별 실행 기록. |
 | 2026-11-23 | §12.7 fixture 시나리오 `quality-rejected` 추가 — skincare-ai의 합성 계약 예시(`quality_rejected.response.example.json`)로 품질 보류 화면을 실제 AI 없이 재현한다. API 계약 변경 없음. |
 | 2026-10-10 | 최초 작성 |
 | 2026-10-10 | [앱 협의] §9 네이티브 앱 리프레시 토큰 본문 전달(`X-Client: ios`) 추가 — SC-03 반영 필요 |
@@ -661,6 +663,7 @@ survey
 | currentProducts | - | 문자열 배열, 최대 5개, 각 1–30자 |
 | avoidIngredients | - | 피할 성분명 배열, 최대 30개, 각 1–100자. 양끝 공백 제거, 중복 제거 후 AI에 전달 |
 | symptomProfile | - | 현재 피부 상태의 자가 응답. [선택 설문 계약](#선택-설문-현재-피부-상태). |
+| captureView | - | 촬영 구도 `front` · `side`. `side`면 AI `/infer/disease/side`로 분류하고, 측면 모델이 없으면(`sideCaptureAvailable=false`) 파일 수신 후 503 E3001 "측면 분석 모델이 아직 준비되지 않았어요." 미입력은 정면(`/infer/disease`)이며 응답 `survey`에 키가 없다. |
 | note | - | 300자 이하 |
 
 앱(Swift)이 지켜야 할 업로드 규칙 — 정도희에게 전달 [구현 결정] (앱 연동 규칙 전체는 [ios-integration.md](ios-integration.md)):
@@ -941,7 +944,7 @@ Cloudflare HTML 503을 AI의 503 E3003으로 읽으면 "요청이 많아요"가 
 
 ### 12.3 POST /infer/disease [개정 A.1]
 
-요청 `multipart/form-data`: `image`(file 1개, JPEG/PNG, 최대 10MiB, 시그니처로 판별한 Content-Type, 파일명 `image.jpg`/`image.png`). 그 밖의 필드는 없다.
+요청 `multipart/form-data`: `image`(file 1개, JPEG/PNG, 최대 10MiB, 시그니처로 판별한 Content-Type, 파일명 `image.jpg`/`image.png`), `include_explanation=true`(Grad-CAM, [gradcam-contract.md](gradcam-contract.md)). 설문 `captureView=side`면 같은 요청을 **`POST /infer/disease/side`**(측면 DINOv2)로 보낸다 — 응답 형식은 같다. 측면 경로는 11/29 기준 skincare-ai 저장소에 아직 없고 팀 AI 서버에만 있다.
 
 응답 200
 
@@ -1076,6 +1079,8 @@ Cloudflare HTML 503을 AI의 503 E3003으로 읽으면 "요청이 많아요"가 
 
 `status`가 `"ok"`이고 **`disease_loaded`가 `true`**일 때만 `aiAvailable=true`. 5초 안에 응답이 없거나 둘 중 하나라도 아니면 false. 분류기가 꺼져 있으면(`DISEASE_BACKEND=disabled`) `/infer/disease`가 503 E3001이므로 접수를 미리 막는다. `disease_loaded`가 없는 응답(분류 API가 없는 이전 AI 서버)도 false [구현 결정].
 
+선택 필드 `side_dino_loaded`가 `true`이고 위 조건이 맞을 때만 `sideCaptureAvailable=true`다(없으면 false). 측면 사진 접수는 이 값으로 막는다(§10.1 `captureView`).
+
 ### 12.7 Fixture 모드 (`AI_MODE=fixture`, SC-03 §7)
 
 백엔드·앱 개발은 AI 서버가 꺼져 있어도 이 모드로 한다. `src/main/resources/fixtures/ai/disease-pipeline/`의 JSON을 돌려준다.
@@ -1097,6 +1102,23 @@ Cloudflare HTML 503을 AI의 503 E3003으로 읽으면 "요청이 많아요"가 
 - 지연은 `Sleeper`로 구현하고 테스트에서 가짜(`FakeSleeper`)로 넘긴다.
 - fixture 파일은 skincare-ai `docs/fixtures/disease-pipeline/`(커밋 `d09e597`)의 응답 기록을 그대로 복사했다. 분류 JSON은 시험용 입력이라 `model_version`이 `quality_test_fixture_not_a_patient_prediction`이고, generated 응답은 실제 Qwen2.5 v2 생성 기록(purpose 누락 포함)이다. 실제 환자 판정이 아니다. 원본이 바뀌면 그대로 복사해 온다.
 - fixture 응답도 HttpAiClient와 **같은 검증·변환 코드**를 통과시킨다(계약 테스트 겸용).
+- 측면 모델: fixture health는 `side_dino_loaded: true`로 보고하고, 측면 사진도 위 표와 같은 기록으로 분류한다(측면 촬영 흐름 확인용).
+- 지식 검색(§12.8): `fixtures/ai/knowledge/{guide,research,label}.response.json`을 kind별로 돌려준다. skincare-ai `315d3bc`의 `retrieve()`를 저장소 검색 DB로 실행한 기록이다(같은 폴더 README). `ai-down`이면 connection 오류.
+
+### 12.8 POST /knowledge/search — 피부 자료 검색 (11/24 추가)
+
+앱의 피부 자료 검색. 백엔드 `POST /api/v1/knowledge/search`(인증 필요)가 같은 본문을 AI `POST /knowledge/search`로 전달한다. 자료는 AI의 오프라인 SQLite DB(skincare-ai `docs/skin-knowledge.md`)이고 검색어·사용자 정보는 저장하지 않는다.
+
+| 항목 | 내용 |
+|---|---|
+| 요청 | `{ "query": "2–160자(앞뒤 공백 제거)", "kind": "guide" \| "research" \| "label" }`, `kind` 기본 `guide`. 위반은 422 E4002 |
+| 응답 | `{ kind, asOf, origin, answer, answerSourceId, sources: [{ id, title, text, publisher, url, date }] }`. `origin`은 `retrieved` · `model_selected` · `no_match`. `answerSourceId`는 답변 문단의 `sources[].id`, 문헌·라벨 목록과 답변 보류에서는 `null` |
+| 검증 [구현 결정] | `AiResponseParser.knowledge`가 필드별로 검사한다. **https가 아니거나 사용자 정보가 든 URL의 출처는 목록에서 뺀다**(앱이 그대로 연다). `answerSourceId`가 남은 출처에 없거나 kind·origin을 모르거나 필드가 빠지면 응답 위반 → 500 E4001 |
+| 타임아웃 | 화면이 기다리는 동기 요청이라 분류용 `AI_CLASSIFY_TIMEOUT_MS`(기본 20초)를 쓴다. AI는 검색 + 최대 12초 문단 선택(GPU가 비어 있을 때만) |
+| 오류 | §12.5 분류 열과 같은 규칙: 연결 실패·타임아웃·AI 401 → 503 E3001, AI 503 E3001(검색 DB 열기 실패) → 503 E3001, 응답 위반 → 500 E4001. 로그에 검색어를 남기지 않는다 |
+| 요청 ID | `X-Request-Id`를 AI까지 전달한다 |
+
+검색 결과는 참고 자료이며 개인 성분 추천의 효능 근거로 자동 승인하지 않는다(skincare-ai 문서). 추천 성분의 출처는 별도로 `ingredients[].evidence`(§12.4 응답의 `ingredient_evidence`, `evidence_status=source_linked`일 때만)에 저장된다 — `IngredientEvidenceParser`가 https 출처만 남기고, 조건이 맞지 않으면 `null`.
 
 ---
 
@@ -1228,9 +1250,10 @@ SELECT COUNT(*) FROM analyses WHERE status = 'QUEUED';  -- ≥ REC_QUEUE_LIMIT �
 ### 14.2 GET /system/status — 인증 없음
 
 ```json
-{ "success": true, "data": { "aiAvailable": true, "queueLength": 3, "estimatedWaitSec": 165, "checkedAt": "2026-10-15T09:12:00Z" } }
+{ "success": true, "data": { "aiAvailable": true, "sideCaptureAvailable": true, "queueLength": 3, "estimatedWaitSec": 165, "checkedAt": "2026-10-15T09:12:00Z" } }
 ```
 
+- `sideCaptureAvailable` = 측면 사진 분석 가능 여부(§12.6 `side_dino_loaded`). 앱은 false면 측면 촬영을 막는다.
 - `queueLength` = QUEUED 건수.
 - DB 조회가 들어가므로 Docker 헬스체크에도 이 경로를 쓴다(DB 장애면 500 E4001) [구현 결정].
 - 테스트: TC-SYS-01(AI 종료 후 1분 → false, 로그인·이력은 정상).
@@ -1312,6 +1335,8 @@ nginx·터널 뒤라 모든 요청의 출발 IP가 같다. **`CF-Connecting-IP` 
 | (개정) | 분류 불확실(`uncertain`) → WITHHELD, `recommendationStatus: uncertain`, `recommendation: null`, guidance, 추천 행 없음, 재요청 409 | 통합 |
 | (개정) | 정상·고민 없음(`no-concern`) → WITHHELD `no_concern` | 통합 |
 | (개정) | 품질 보류(`quality-rejected`) → WITHHELD `quality_rejected`, `generation.qualityIssues` 보존, 출처 `null`, 재요청 409 | 단위 + 통합 |
+| (개정) | 측면 사진: `captureView=side` → `/infer/disease/side`, 저장·조회, 잘못된 값 422, `sideCaptureAvailable` | 단위(HttpAiClient·SurveyParser) + 통합(`SideCaptureIT`) |
+| (개정) | 지식 검색: 로그인 필요(401), 검색어 2–160자·kind 검증(422), kind별 응답, https 출처만·답변 출처 일치, 분류용 타임아웃·요청 ID | 단위(`KnowledgeParserTest`·HttpAiClient) + 통합(`KnowledgeIT`) |
 | (개정) | 추천 요청 = 저장한 분류 JSON 전체(6개 확률 그대로) + 설문(고민 라벨, `selfReportedConcerns`), `metrics` 없음 | 단위 + 통합 (FixtureAiClient가 받은 요청 기록) |
 | (개정) | AI 503 E3001(분류기 비활성) → 503 E3001 | 단위(매퍼) |
 | TC-HIS-01·03 | 목록 20/5, 최신순 / 삭제 후 목록에서 제외 | 통합 (시드 또는 팩토리) |
@@ -1487,8 +1512,12 @@ docker-compose.yml
 - [x] 11/12 `quality_rejected`·`generation`·`avoidIngredients`(V3), 11/13 Grad-CAM(V4), 11/17 `symptomProfile`, 11/18 Android, 11/19 수면 시간 검증 — 김우주 (PR #1·#4)
 - [x] 로컬 포트를 앱 기준 8080으로 (11/17)
 - [x] fixture 시나리오 `quality-rejected`, 앱용 `docs/api변경사항.md` 최신화 (11/23) — 단위 166개·통합 95개
+- [x] 11/24 측면 사진 `captureView`·`sideCaptureAvailable`, 피부 자료 검색 `/knowledge/search`, 성분 출처 `ingredients[].evidence` — 김우주
+- [x] 지식 검색 AI 응답 검증·분류용 타임아웃·요청 ID, fixture(측면·지식 검색), 통합 테스트, 문서 (11/29) — 단위 177개·통합 103개
 - [ ] develop 푸시 자동 배포(`ci/deploy-tailscale`, `docs/deploy.md`) develop 머지 — 정도희
-- [ ] 운영 `skincare.doi2.my` 복구 확인 — 11/23 Cloudflare 1033(터널 끊김)
+- [x] 운영 `skincare.doi2.my` 복구 확인 — 11/29 `aiAvailable`·`sideCaptureAvailable` true
+- [ ] 운영 백엔드에 11/29 develop 배포 — 11/29 기준 운영에 `/knowledge/search`가 없어(404) 앱 피부 자료 검색이 실패한다
+- [ ] skincare-ai 저장소에 측면 분류(`/infer/disease/side`, health `side_dino_loaded`) 올리기 — 김우주 (팀 AI 서버에만 있음)
 - [ ] 실제 AI 연결 상태에서 위 Phase 7 스테이징 실측과 Phase 9 `aiContractTest`
 
 ### 18.2 완료 기준 (Definition of Done, SC-06 §4.3)

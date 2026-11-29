@@ -175,5 +175,7 @@ FAILED 분석의 `error.code`는 E3001(AI 서버 점검·장시간 대기)·E300
   | `ai-down` | 제출 503 E3001 |
 
   fixture의 분류는 시험용 JSON이라 `modelVersion`이 `quality_test_fixture_not_a_patient_prediction`입니다(`quality-rejected`는 `synthetic_contract_example`).
+
+  측면 촬영(`captureView: side`)도 위 표대로 동작하고 `/system/status`의 `sideCaptureAvailable`은 `true`입니다. 피부 자료 검색(`POST /knowledge/search`)은 검색어와 무관하게 kind별 고정 응답(AI 검색 DB 실행 기록, 출처 4개)을 돌려줍니다.
 - 테스트 계정: `test01`~`test40@skincare.dev` (비밀번호는 담당자에게 1:1로). `test01`에는 완료 분석 25건이 있어 이력 화면 확인용입니다.
 - 타입 생성: `GET /api/docs-json`(OpenAPI 3.0)을 swift-openapi-generator 등에 넣습니다. multipart 제출의 `survey`는 문자열 필드라 직접 JSON 인코딩해 넣습니다. `recommendation`·`error`·`recommendationStatus`·`queuePosition`·`estimatedWaitSec`·`completedAt`·`ingredients[].purpose`는 Optional입니다.

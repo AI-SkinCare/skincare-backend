@@ -6,7 +6,7 @@
 
 클라이언트는 **Swift iOS 앱과 Android 앱**(11/18 추가)이다. 네이티브 앱용 리프레시 토큰 본문 전달(`X-Client: ios`·`android`, TRD §9.1)만 **[앱 협의]**로 더했다. 앱은 `Origin`을 보내지 않아 CORS와 무관하다.
 
-10/16 이후 추가 계약(모두 기존 필드 유지): 11/12 `quality_rejected` 보류·`generation` 출처·`avoidIngredients`(V3), 11/13 Grad-CAM `disease.explanation`(V4), 11/17 `survey.symptomProfile`, 11/18 Android. 앱에 주는 API 전체·변경 이력은 `docs/api변경사항.md`(앱 레포 `docs/new_common/`에 사본)다. API가 바뀌면 이 문서도 함께 고친다.
+10/16 이후 추가 계약(모두 기존 필드 유지): 11/12 `quality_rejected` 보류·`generation` 출처·`avoidIngredients`(V3), 11/13 Grad-CAM `disease.explanation`(V4), 11/17 `survey.symptomProfile`, 11/18 Android, 11/24 측면 사진 `survey.captureView`·`sideCaptureAvailable`, 피부 자료 검색 `POST /knowledge/search`(`knowledge/`, TRD §12.8), 성분 출처 `ingredients[].evidence`. 앱에 주는 API 전체·변경 이력은 `docs/api변경사항.md`(앱 레포 `docs/new_common/`에 사본)다. API가 바뀌면 이 문서도 함께 고친다.
 
 ## 먼저 읽을 것
 
@@ -16,9 +16,9 @@
   - 개정 수행계획서: `skincare-ai/docs/project/09-revised-project-plan.md` (같은 폴더에 원본 docx, 브랜치 `feat/rec-sllm-v2` 커밋 `d09e597`). 부록 A가 AI 계약, 부록 B가 앱·백엔드 계약이다. 이 레포에는 두지 않는다.
   - SC-01 요구사항 ~ SC-08 테스트 계획: `skincare-ai/docs/project/`. 회귀 지표 관련 내용은 개정안이 대체한다.
 - 로컬 참고용 클론 (읽기 전용으로 쓰고 이 레포에 코드를 복사하지 않는다):
-  - `../AI` — skincare-ai, 최신 개발 브랜치 `fix/ai-response-flow`(`feat/rec-sllm-v2` 포함, 11/23 기준). 작업 트리가 뒤처져 있으면 `git -C ../AI fetch` 후 `git -C ../AI show origin/fix/ai-response-flow:<경로>`로 읽는다. AI 스키마 `server/schemas.py`(`DiseasePrediction`·`DiseaseRecommendRequest`), 분류→고민 매핑 `configs/disease_mapping.yaml`, fixture 원본 `docs/fixtures/disease-pipeline/`, 실행 안내 `docs/disease-pipeline.md`
-  - `../AI_FE` — skincare-frontend (iOS 앱 정도희, `Android/`). 11월 계약은 `fix/ai-response-flow`에 있고, `chore/ios-project-setup`(얼굴 가이드·TestFlight)과 아직 갈라져 있다(11/23 기준)
-- 운영: `https://skincare.doi2.my` (정도희 Mac mini, Cloudflare 터널, AI는 Tailscale로 김우주 PC). develop 푸시 자동 배포는 `ci/deploy-tailscale` 브랜치(`docs/deploy.md`)에 있고 11/23 기준 develop에 머지되지 않았다
+  - `../AI` — skincare-ai, 최신 개발 브랜치 `fix/ai-response-flow`(`feat/rec-sllm-v2` 포함, 11/29 기준 `315d3bc`). 지식 검색 `server/knowledge.py`·`docs/skin-knowledge.md`. 측면 분류 `/infer/disease/side`는 11/29 기준 저장소에 없고 팀 AI 서버에만 있다. 작업 트리가 뒤처져 있으면 `git -C ../AI fetch` 후 `git -C ../AI show origin/fix/ai-response-flow:<경로>`로 읽는다. AI 스키마 `server/schemas.py`(`DiseasePrediction`·`DiseaseRecommendRequest`), 분류→고민 매핑 `configs/disease_mapping.yaml`, fixture 원본 `docs/fixtures/disease-pipeline/`, 실행 안내 `docs/disease-pipeline.md`
+  - `../AI_FE` — skincare-frontend (iOS 앱 정도희, `Android/`). 최신 앱은 `chore/ios-project-setup`(11/27–28 PR #2·#3으로 `fix/ai-response-flow`를 합침). `develop`·`main`은 11/29 기준 README뿐이다
+- 운영: `https://skincare.doi2.my` (정도희 Mac mini, Cloudflare 터널, AI는 Tailscale로 김우주 PC). develop 푸시 자동 배포는 `ci/deploy-tailscale` 브랜치(`docs/deploy.md`)에 있고 11/29 기준 develop에 머지되지 않았다 — 운영 반영은 수동 배포
 - 이 레포 브랜치: `main`(배포·발표, **건드리지 않음**) ← `develop`(백엔드 개발 브랜치). 작업은 `develop`에서 하고 `develop`에 푸시한다 (10/12 이현승 결정).
 - 진행 상황은 TRD §18.1 체크리스트로 관리한다. 항목을 끝내면 체크한다.
 
@@ -55,6 +55,7 @@ src/main/java/com/aiskincare/backend/
   recommendation/  PostgreSQL 큐 워커(동시성 1), 기동 복구, 60분 만료
   aiclient/        AiClient → HttpAiClient(real) / FixtureAiClient(fixture), 오류 매퍼, 응답 검증, 설문·분류 → AI 요청
   system/          AI 헬스체크(30초), GET /system/status
+  knowledge/       POST /knowledge/search → AI 피부 자료 검색 (동기, 분류용 타임아웃)
   seed/            ./gradlew seed
 src/main/resources/ application.yml, db/migration/(V1–V4), fixtures/ai/disease-pipeline/
 src/test/java/…    *Test(단위), *IT(통합, @Tag("integration")), support/, tools/(SmokeFlow·LoadImage)
@@ -130,4 +131,6 @@ src/test/java/…    *Test(단위), *IT(통합, @Tag("integration")), support/, 
 - JWT 비밀키는 32자 이상(HS256 키 256비트), 액세스·리프레시가 달라야 기동한다.
 - 워커가 결과를 저장할 때 `UPDATE … WHERE id=$1 AND status='GENERATING'`이 0행이면(탈퇴·삭제됨) 결과를 버린다. FK 오류로 500을 내지 않는다.
 - POST·retry의 `X-Fixture-Scenario`는 워커까지 전달돼야 한다 → 분석 id별 메모리 맵. production에선 헤더를 무시.
+- 지식 검색 AI 응답도 `AiResponseParser.knowledge`로 필드별 검증한다 — https가 아닌 출처는 빼고, `answerSourceId`가 남은 출처에 없으면 E4001. 화면이 기다리는 요청이라 추천용 클라이언트(130초)가 아니라 분류용을 쓰고, 오류는 분류 매핑(`AiErrorMapper.classify`)을 쓴다. 검색어는 로그에 남기지 않는다.
+- 측면 사진(`captureView=side`)은 `/infer/disease/side`로 보내고, health `side_dino_loaded`가 없으면 503 E3001로 막는다. fixture는 측면 모델이 있다고 보고한다.
 - E2001(얼굴 미검출)은 AI에 아직 없다(iOS 앱이 촬영 단계에서 얼굴 가이드로 거른다). 매핑과 fixture `no-face`는 오류 경로 확인용으로만 남아 있다.
