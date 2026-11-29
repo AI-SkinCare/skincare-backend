@@ -1,0 +1,115 @@
+{
+ "today": "2026-11-29",
+ "records": [
+  {
+   "analysisId": "01JDFXM0000000000000000001",
+   "createdAt": "2026-11-22T01:00:00Z",
+   "status": "COMPLETED",
+   "diseaseLabel": "여드름",
+   "sleepHours": 5,
+   "currentProducts": [
+    "토너",
+    "보습 크림"
+   ],
+   "avoidIngredients": [],
+   "measurement": {
+    "status": "measured",
+    "isDemo": false,
+    "fullFace": {
+     "moisture": 0.62,
+     "elasticity": 0.58,
+     "pigmentation": 0.39,
+     "pore": 0.41
+    }
+   }
+  },
+  {
+   "analysisId": "01JDFXM0000000000000000002",
+   "createdAt": "2026-11-23T01:00:00Z",
+   "status": "COMPLETED",
+   "diseaseLabel": "여드름",
+   "sleepHours": 5,
+   "currentProducts": [
+    "토너",
+    "보습 크림"
+   ],
+   "avoidIngredients": [],
+   "measurement": {
+    "status": "measured",
+    "isDemo": false,
+    "fullFace": {
+     "moisture": 0.63,
+     "elasticity": 0.59,
+     "pigmentation": 0.38,
+     "pore": 0.4
+    }
+   }
+  },
+  {
+   "analysisId": "01JDFXM0000000000000000003",
+   "createdAt": "2026-11-24T01:00:00Z",
+   "status": "COMPLETED",
+   "diseaseLabel": "여드름",
+   "sleepHours": 7,
+   "currentProducts": [
+    "레티놀 세럼",
+    "보습 크림"
+   ],
+   "avoidIngredients": [],
+   "measurement": {
+    "status": "measured",
+    "isDemo": false,
+    "fullFace": {
+     "moisture": 0.63,
+     "elasticity": 0.59,
+     "pigmentation": 0.38,
+     "pore": 0.4
+    }
+   }
+  },
+  {
+   "analysisId": "01JDFXM0000000000000000004",
+   "createdAt": "2026-11-26T01:00:00Z",
+   "status": "COMPLETED",
+   "diseaseLabel": "여드름",
+   "sleepHours": 5,
+   "currentProducts": [
+    "레티놀 세럼",
+    "보습 크림"
+   ],
+   "avoidIngredients": [],
+   "measurement": {
+    "status": "measured",
+    "isDemo": false,
+    "fullFace": {
+     "moisture": 0.64,
+     "elasticity": 0.6,
+     "pigmentation": 0.37,
+     "pore": 0.39
+    }
+   }
+  },
+  {
+   "analysisId": "01JDFXM0000000000000000005",
+   "createdAt": "2026-11-28T01:00:00Z",
+   "status": "COMPLETED",
+   "diseaseLabel": "정상",
+   "sleepHours": 7,
+   "currentProducts": [
+    "레티놀 세럼",
+    "보습 크림"
+   ],
+   "avoidIngredients": [],
+   "measurement": {
+    "status": "measured",
+    "isDemo": false,
+    "fullFace": {
+     "moisture": 0.64,
+     "elasticity": 0.6,
+     "pigmentation": 0.37,
+     "pore": 0.39
+    }
+   }
+  }
+ ]
+}

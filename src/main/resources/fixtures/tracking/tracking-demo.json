@@ -1,0 +1,255 @@
+{
+ "today": "2026-11-29",
+ "records": [
+  {
+   "analysisId": "01JDFXD0000000000000000001",
+   "createdAt": "2026-11-03T01:00:00Z",
+   "status": "COMPLETED",
+   "diseaseLabel": "정상",
+   "sleepHours": 7,
+   "currentProducts": [
+    "비타 토너",
+    "수분크림",
+    "엄마가 준 크림"
+   ],
+   "avoidIngredients": [
+    "향료"
+   ],
+   "measurement": {
+    "status": "measured",
+    "isDemo": true,
+    "fullFace": {
+     "moisture": 0.63,
+     "elasticity": 0.59,
+     "pigmentation": 0.38,
+     "pore": 0.4
+    }
+   }
+  },
+  {
+   "analysisId": "01JDFXD0000000000000000002",
+   "createdAt": "2026-11-06T01:00:00Z",
+   "status": "COMPLETED",
+   "diseaseLabel": "아토피",
+   "sleepHours": 5,
+   "currentProducts": [
+    "비타 토너",
+    "수분크림",
+    "엄마가 준 크림"
+   ],
+   "avoidIngredients": [
+    "향료"
+   ],
+   "measurement": {
+    "status": "measured",
+    "isDemo": true,
+    "fullFace": {
+     "moisture": 0.58,
+     "elasticity": 0.54,
+     "pigmentation": 0.43,
+     "pore": 0.45
+    }
+   }
+  },
+  {
+   "analysisId": "01JDFXD0000000000000000003",
+   "createdAt": "2026-11-09T01:00:00Z",
+   "status": "WITHHELD",
+   "diseaseLabel": "아토피",
+   "sleepHours": 7,
+   "currentProducts": [
+    "비타 토너",
+    "수분크림",
+    "엄마가 준 크림"
+   ],
+   "avoidIngredients": [
+    "향료"
+   ],
+   "measurement": {
+    "status": "measured",
+    "isDemo": true,
+    "fullFace": {
+     "moisture": 0.62,
+     "elasticity": 0.58,
+     "pigmentation": 0.39,
+     "pore": 0.41
+    }
+   }
+  },
+  {
+   "analysisId": "01JDFXD0000000000000000004",
+   "createdAt": "2026-11-12T01:00:00Z",
+   "status": "COMPLETED",
+   "diseaseLabel": "아토피",
+   "sleepHours": 5,
+   "currentProducts": [
+    "비타 토너",
+    "수분크림",
+    "엄마가 준 크림",
+    "레티놀 세럼"
+   ],
+   "avoidIngredients": [
+    "향료"
+   ],
+   "measurement": {
+    "status": "measured",
+    "isDemo": true,
+    "fullFace": {
+     "moisture": 0.59,
+     "elasticity": 0.55,
+     "pigmentation": 0.42,
+     "pore": 0.44
+    }
+   }
+  },
+  {
+   "analysisId": "01JDFXD0000000000000000005",
+   "createdAt": "2026-11-15T01:00:00Z",
+   "status": "FAILED",
+   "diseaseLabel": "여드름",
+   "sleepHours": 6,
+   "currentProducts": [
+    "비타 토너",
+    "수분크림",
+    "엄마가 준 크림",
+    "레티놀 세럼"
+   ],
+   "avoidIngredients": [
+    "향료"
+   ],
+   "measurement": {
+    "status": "measured",
+    "isDemo": true,
+    "fullFace": {
+     "moisture": 0.61,
+     "elasticity": 0.57,
+     "pigmentation": 0.4,
+     "pore": 0.42
+    }
+   }
+  },
+  {
+   "analysisId": "01JDFXD0000000000000000006",
+   "createdAt": "2026-11-18T01:00:00Z",
+   "status": "COMPLETED",
+   "diseaseLabel": "정상",
+   "sleepHours": 7,
+   "currentProducts": [
+    "비타 토너",
+    "수분크림",
+    "엄마가 준 크림",
+    "레티놀 세럼"
+   ],
+   "avoidIngredients": [
+    "향료"
+   ],
+   "measurement": {
+    "status": "measured",
+    "isDemo": true,
+    "fullFace": {
+     "moisture": 0.67,
+     "elasticity": 0.63,
+     "pigmentation": 0.34,
+     "pore": 0.36
+    }
+   }
+  },
+  {
+   "analysisId": "01JDFXD0000000000000000007",
+   "createdAt": "2026-11-21T01:00:00Z",
+   "status": "COMPLETED",
+   "diseaseLabel": "아토피",
+   "sleepHours": 5,
+   "currentProducts": [
+    "비타 토너",
+    "수분크림",
+    "엄마가 준 크림",
+    "레티놀 세럼"
+   ],
+   "avoidIngredients": [
+    "향료"
+   ],
+   "measurement": {
+    "status": "measured",
+    "isDemo": true,
+    "fullFace": {
+     "moisture": 0.6,
+     "elasticity": 0.56,
+     "pigmentation": 0.41,
+     "pore": 0.43
+    }
+   }
+  },
+  {
+   "analysisId": "01JDFXD0000000000000000008",
+   "createdAt": "2026-11-24T00:30:00Z",
+   "status": "COMPLETED",
+   "diseaseLabel": "정상",
+   "sleepHours": 8,
+   "currentProducts": [
+    "비타 토너",
+    "엄마가 준 크림",
+    "레티놀 세럼"
+   ],
+   "avoidIngredients": [
+    "향료"
+   ],
+   "measurement": {
+    "status": "measured",
+    "isDemo": true,
+    "fullFace": {
+     "moisture": 0.61,
+     "elasticity": 0.57,
+     "pigmentation": 0.4,
+     "pore": 0.42
+    }
+   }
+  },
+  {
+   "analysisId": "01JDFXD0000000000000000009",
+   "createdAt": "2026-11-24T09:00:00Z",
+   "status": "COMPLETED",
+   "diseaseLabel": "정상",
+   "sleepHours": 8,
+   "currentProducts": [
+    "비타 토너",
+    "엄마가 준 크림",
+    "레티놀 세럼"
+   ],
+   "avoidIngredients": [
+    "향료"
+   ],
+   "measurement": {
+    "status": "measured",
+    "isDemo": true,
+    "fullFace": {
+     "moisture": 0.65,
+     "elasticity": 0.61,
+     "pigmentation": 0.36,
+     "pore": 0.38
+    }
+   }
+  },
+  {
+   "analysisId": "01JDFXD0000000000000000010",
+   "createdAt": "2026-11-27T01:00:00Z",
+   "status": "COMPLETED",
+   "diseaseLabel": "정상",
+   "sleepHours": 6,
+   "currentProducts": [
+    "비타 토너",
+    "엄마가 준 크림",
+    "레티놀 세럼"
+   ],
+   "avoidIngredients": [
+    "향료"
+   ],
+   "measurement": {
+    "status": "not_supported",
+    "isDemo": false,
+    "fullFace": null
+   },
+   "captureView": "side"
+  }
+ ]
+}

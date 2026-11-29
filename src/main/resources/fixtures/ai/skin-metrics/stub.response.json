@@ -1,0 +1,11 @@
+{
+  "roi_detected": ["full_face"],
+  "metrics": {
+    "full_face": { "moisture": 0.702, "elasticity": 0.488, "pigmentation": 0.427, "pore": 0.661 }
+  },
+  "confidence": 0.0,
+  "calibration_applied": false,
+  "is_stub": true,
+  "model_version": "skin_reg_stub",
+  "inference_ms": 0
+}

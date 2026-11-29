@@ -1,0 +1,47 @@
+{
+ "today": "2026-11-29",
+ "records": [
+  {
+   "analysisId": "01JDFXS0000000000000000001",
+   "createdAt": "2026-11-26T01:00:00Z",
+   "status": "COMPLETED",
+   "diseaseLabel": "지루",
+   "sleepHours": 6,
+   "currentProducts": [
+    "시카 크림"
+   ],
+   "avoidIngredients": [],
+   "measurement": {
+    "status": "measured",
+    "isDemo": false,
+    "fullFace": {
+     "moisture": 0.6,
+     "elasticity": 0.56,
+     "pigmentation": 0.41,
+     "pore": 0.43
+    }
+   }
+  },
+  {
+   "analysisId": "01JDFXS0000000000000000002",
+   "createdAt": "2026-11-28T01:00:00Z",
+   "status": "COMPLETED",
+   "diseaseLabel": "지루",
+   "sleepHours": 7,
+   "currentProducts": [
+    "시카 크림"
+   ],
+   "avoidIngredients": [],
+   "measurement": {
+    "status": "measured",
+    "isDemo": false,
+    "fullFace": {
+     "moisture": 0.62,
+     "elasticity": 0.58,
+     "pigmentation": 0.39,
+     "pore": 0.41
+    }
+   }
+  }
+ ]
+}

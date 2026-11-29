@@ -1,0 +1,41 @@
+{
+  "kind": "guide",
+  "asOf": "2026-11-24",
+  "origin": "retrieved",
+  "answer": "건조 피부에는 무향 크림·연고를 제안하며 글리세린과 페트롤라툼을 포함한 제형을 예로 든다. 세정 뒤 보습을 안내한다.",
+  "answerSourceId": "AAD_DRY",
+  "sources": [
+    {
+      "id": "AAD_DRY",
+      "title": "AAD: Dermatologists' top tips for relieving dry skin",
+      "text": "건조 피부에는 무향 크림·연고를 제안하며 글리세린과 페트롤라툼을 포함한 제형을 예로 든다. 세정 뒤 보습을 안내한다.",
+      "publisher": "미국피부과학회",
+      "url": "https://www.aad.org/public/everyday-care/skin-care-basics/dry/dermatologists-tips-relieve-dry-skin",
+      "date": ""
+    },
+    {
+      "id": "GIAM_AD_REVIEW",
+      "title": "Giam 외 · 아토피 피부염의 목욕 후 보습 (2016)",
+      "text": "아토피 피부의 건조함을 관리하려면 목욕 후 보습제를 바르고 정기적으로 사용하세요. 문헌 고찰은 글리세린을 수분을 끌어당기는 보습 성분의 예로 들었으며, 보습제 간 비교 연구는 제한적입니다.",
+      "publisher": "미국 국립의학도서관 · PubMed Central",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4850335/",
+      "date": "2016"
+    },
+    {
+      "id": "AAD_SD",
+      "title": "AAD: Seborrheic dermatitis self-care",
+      "text": "순한 세정 후 무향 보습제와 알코올 없는 제품, 산화아연 또는 이산화티타늄 함유 선크림을 안내한다. 알코올 회피는 보습제·선크림 등 피부·모발에 쓰는 제품에 적용된다. 특정 보습 성분의 질환 치료 효능을 입증하는 자료는 아니다.",
+      "publisher": "미국피부과학회",
+      "url": "https://www.aad.org/public/diseases/a-z/seborrheic-dermatitis-self-care",
+      "date": ""
+    },
+    {
+      "id": "AAD_PS",
+      "title": "AAD: Baths and showers with psoriasis",
+      "text": "세정 뒤 물기를 가볍게 닦고 수분이 남은 피부에 무향 보습제를 사용하도록 안내한다. 특정 성분의 치료 효능이나 개인별 사용 처방을 입증하는 자료가 아니다.",
+      "publisher": "미국피부과학회",
+      "url": "https://www.aad.org/public/diseases/psoriasis/skin-care/baths-showers",
+      "date": ""
+    }
+  ]
+}
