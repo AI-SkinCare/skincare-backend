@@ -27,6 +27,7 @@
 | 2026-11-17 | 사용자 요청: 분류 후보로 검토할 현재 피부 상태를 선택 설문 `survey.symptomProfile`로 접수한다. [설문 계약](#선택-설문-현재-피부-상태)을 따른다. |
 | 2026-11-24 | 김우주: 측면 사진 `survey.captureView`(`front`·`side`) → 측면은 AI `/infer/disease/side`(DINOv2), 측면 모델이 없으면 503 E3001. `/system/status`에 `sideCaptureAvailable`. 피부 자료 검색 `POST /knowledge/search`(§12.8), 추천 성분의 출처 `ingredients[].evidence` 저장(기존 JSONB, 마이그레이션 없음). |
 | 2026-11-29 | §12.8 지식 검색 AI 응답을 필드별 검증(https 출처만, 답변 출처 일치), 분류용 타임아웃·요청 ID 전달, 동기 요청 오류 규칙(§12.5 분류 열). §12.7 fixture: 측면 모델 있음, 지식 검색 kind별 실행 기록. |
+| 2026-11-29 | 피부 추적 조회 API `GET /tracking`·`/insights`·`/ingredient-candidates` 추가(skincare-docs `docs/new_new기획.md`, §19). 새 입력·테이블 없이 저장된 설문·측정으로 계산. env `TRACKING_METRICS`(§6), fixture `tracking-*`(§19.5). |
 | 2026-11-29 | 피부 상태 측정 다시 추가(skincare-docs `docs/추가기획_20261129.md` 1절) — 분류를 대체하지 않고 옆에 더한다. 접수 때 AI `/infer/skin-metrics`를 분류와 병렬로 부르고(§12.9) 실패해도 분석을 계속한다. DB V5 `analysis_measurements`(§8.1), 응답 `measurement`(§10.2·10.4), 추이 API `GET /analyses/{id}/trend` 새 형태로 다시 추가(§10.6), env `AI_SKIN_TIMEOUT_MS`(§6), fixture `measure-real`·`measure-fail`(§12.7). |
 | 2026-11-23 | §12.7 fixture 시나리오 `quality-rejected` 추가 — skincare-ai의 합성 계약 예시(`quality_rejected.response.example.json`)로 품질 보류 화면을 실제 AI 없이 재현한다. API 계약 변경 없음. |
 | 2026-10-10 | 최초 작성 |
@@ -250,7 +251,8 @@ skincare-backend/
 | `ANALYSIS_DAILY_LIMIT` | 20 | KST 00:00 기준. 스테이징 성능 테스트 때 100 |
 | `LOGIN_RATE_PER_MIN` | 10 | IP당, CF-Connecting-IP 기준 |
 | `TRUST_PROXY` | true | `CF-Connecting-IP`가 없을 때 `X-Forwarded-For` 첫 값을 쓸지 |
-| `AI_FIXTURE_SCENARIO` | ok | ok \| uncertain \| no-concern \| quality-rejected \| no-face \| rec-timeout \| rec-slow \| ai-down \| measure-real \| measure-fail (§12.7) |
+| `AI_FIXTURE_SCENARIO` | ok | ok \| uncertain \| no-concern \| quality-rejected \| no-face \| rec-timeout \| rec-slow \| ai-down \| measure-real \| measure-fail (§12.7). `tracking-*`(§19.5)는 헤더로만 의미가 있다 |
+| `TRACKING_METRICS` | overall,elasticity,pigmentation,pore | 피부 추적 그래프에 쓸 지표(§19). 수분은 측정 검증 전까지 뺀다. 판단 기준값은 `app.tracking.*`(application.yml) |
 | `COOKIE_SECURE` | true | [구현 결정] production에선 항상 true. 로컬 HTTP 개발에서만 false 허용 |
 | `LOG_LEVEL` | info | [구현 결정] error \| warn \| info \| debug |
 | `SEED_PASSWORD` | (개발용 값) | [구현 결정] 시드 계정 공통 비밀번호. production에선 시드 자체가 거부됨 |
@@ -1405,6 +1407,7 @@ nginx·터널 뒤라 모든 요청의 출발 IP가 같다. **`CF-Connecting-IP` 
 | TC-PERF-04 | `rec-slow`로 큐를 채운 뒤 15개 계정 제출 → 12번째부터 503 E3003 | 통합(로컬) 또는 k6. **첫 건이 GENERATING으로 넘어간 뒤** 나머지를 보내야 "처리 1 + 대기 10"이 성립(아니면 11번째부터 거절) |
 | (11/29) 측정 | 계산 규칙 표(경계 39·40·69·70, 0.5 올림) / 재시도·실패 사유 / 측면 → `not_supported` / 측정 실패가 분류·추천을 막지 않음 / 재요청은 저장값 / 이력 요약·구버전 `null` / 삭제 시 측정 행 CASCADE | 단위(`MeasurementScoresTest`·`SkinMeasurerTest`·`SkinMetricsParserTest`) + 통합(`MeasurementIT`) |
 | TC-HIS-02 (11/29) | 추이: 1.4 예시 delta, 데모·구도·이전 없음, 직전 실측 선택, 남의 분석 404, 구버전 행 | 통합(`TrendIT`·`HistoryIT`) |
+| (11/29) 피부 추적 | 시간대 경계(UTC 15:00 = KST 자정), 하루 여러 분석 → 가장 늦은 유효 분석, FAILED·데모·측면 제외, 제품 이벤트(첫 분석 제외·미입력 건너뜀·정규화), 동시 변경 보류, 성분 보류 사유, 남의 데이터 미포함, 삭제 즉시 반영, fixture 5종 | 단위(`TrackingCalculatorTest`) + 통합(`TrackingIT`) |
 
 TC-ANA-09(데모 측정 → metrics null)는 10/16에 삭제했고, TC-HIS-02(추이)는 11/29 새 형태로 다시 넣었다.
 
@@ -1594,6 +1597,44 @@ docker-compose.yml
 - **명세 변경 절차(문서 먼저, 코드 나중)**: spec 라벨 이슈 → `skincare-ai`에 SC-03·04 수정 PR, 영향 담당자 전원 리뷰 → 병합 후 버전 올림(호환 깨짐 v1.1, 단순 추가 v1.0.1) → 각 레포가 그 PR 번호를 적고 구현. **시연 1주 전(10/13, 12/2)부터 호환이 깨지는 변경 금지.** 10/16 개정은 팀이 낸 개정 수행계획서를 따른 것이라 예외다.
 - API 필드와 상태를 바꾸면 예시 JSON과 계약 시험을 함께 갱신하고, AI·백엔드·앱이 같은 버전의 요청·응답 예시를 쓴다 [개정 4.1·4.3].
 - 릴리스 태그: v0.1.0, v0.2.0(11/24), v1.0.0(12/8).
+
+---
+
+## 19. 피부 추적 (tracking) — 11/29 추가
+
+skincare-docs `docs/new_new기획.md` 3절이 앱 계약이다(필드·예시). 새 입력·테이블 없이 `analyses` + `surveys.payload` + `analysis_measurements`를 사용자별로 시간순 전부 읽어(`TrackingRepository`) **매 요청 계산**한다 — 캐시가 없어 분석 삭제·탈퇴가 바로 반영된다.
+
+### 19.1 공통 계산 (`Timeline`)
+
+- 날짜: `createdAt`을 쿼리 `tz`(IANA 지역 이름만, 기본 `Asia/Seoul`)로 바꾼 `LocalDate`. 기간 `7d`·`30d`: `to` = 오늘, `from` = `to − (N−1)`
+- 유효한 분석: `FAILED` 아님, 정면(`captureView` 없음·`front`), 측정 `measured`, 데모 아님. 무효 이유 우선순위 `failed` → `side_capture` → `not_measured` → `demo`
+- 대표 분석: 그날 유효한 분석 중 가장 늦은 것(`created_at`, `id` 순)
+- 제품 이름: 공백 정리 → 연속 공백 1개 → 영문 소문자로 비교, 표시는 처음 나온 표기
+- 제품 이벤트: `currentProducts`를 적은 분석만 시간순으로 이어 차이를 낸다(전체 기록 — 기간 첫 분석은 기간 직전 분석과 비교). 빈 목록은 미입력이라 건너뛴다. 첫 분석은 추가로 치지 않는다
+
+### 19.2 GET /tracking
+
+`points`(대표 분석, 오름차순, `available=false` 지표면 `[]`), `days`(분석이 있는 날 내림차순, 무효 분석 포함), `productEvents`(기간 안 이벤트). 값은 측정의 좋은 방향 점수(`overall` = `overall_score`, 그 밖 = `MeasurementScores`가 `full_face`로 계산한 score).
+
+### 19.3 GET /insights — 규칙 + 고정 문장 틀
+
+| 단계 | 조건 (기본값, `app.tracking.*`) | 결과 |
+|---|---|---|
+| 공통 | 기간 안 측정이 하나도 없음 / 실측(데모 아님)이 없음 / 유효한 날 < 3 | `no_measurement` / `demo_only` / `insufficient_records` → 보류. 이때는 같은 날 제품 동시 변경 사유만 함께 알린다 |
+| 수면 | 대표 분석 중 `sleepHours` 있는 날을 6시간 미만·이상으로 나눠 각 ≥ 2일 | 아니면 `no_sleep_records`. 평균(사사오입) 차이 ≥ 3점이면 관찰 |
+| 제품 | 이벤트 날짜 d 기준 전(d−7…d−1)·후(d…d+6) 대표 분석 각 ≥ 2일, 같은 날 이벤트 1개, 전후 구간에 다른 이벤트 없음 | 같은 날 2개 이상·구간 안 다른 이벤트 → `simultaneous_changes`, 날 수 부족 → `insufficient_records`, 이벤트 없음 → `no_product_changes` |
+
+관찰이 1개 이상이면 `generated`(다음 행동은 관찰에서), 없으면 `withheld`(다음 행동은 사유에서). 문장에 "때문에·효과·개선·악화·치료"를 쓰지 않는다. 조사(을/를·은/는·이/가)는 받침으로 고르고 한글이 아니면 "을(를)".
+
+### 19.4 GET /ingredient-candidates
+
+전체 기록 기준. 대상 제품 = 제품을 적은 가장 최근 분석의 `currentProducts` + 최근 30일 안 중단한 제품. 제품마다 마지막으로 연속해서 나온 구간이 `usedFrom`·`usedTo`·`analysisCount`. 전성분은 `IngredientCatalog`(제품명·별칭과 정규화 이름이 **정확히** 같을 때만)에서 찾고 없으면 `unmatchedProducts`. 성분별 판단: 최근 설문 `avoidIngredients`와 같음 → `hold/avoid_listed`, 그 제품의 추가·중단 날짜 전후 7일 안 다른 제품 이벤트 → `hold/simultaneous_changes`, 분석 3건 미만 → `hold/insufficient_records`, 그 밖 `watch`. 정렬: watch → hold, 분석 수 내림차순.
+
+**전성분 데이터는 아직 없다**(기획 5절 #6 미정). AI 검색 DB의 `label`은 미국 자외선차단제 활성 성분 187건뿐이라 사용자가 적는 제품명과 맞지 않는다. 운영 카탈로그 `src/main/resources/tracking/ingredient-catalog.json`은 비어 있어 운영 응답은 모두 미매칭이다. 출처가 정해지면 이 파일(또는 `IngredientCatalog` 로더)만 바꾼다.
+
+### 19.5 Fixture (`X-Fixture-Scenario: tracking-*`, production은 무시)
+
+`fixtures/tracking/<시나리오>.json`의 합성 기록을 **같은 계산 코드**에 넣는다(오늘은 파일의 `today` = 2026-11-29로 고정, 전성분은 `fixtures/tracking/ingredient-catalog.json`). 기획 3.5 표는 `period=30d` 기준으로 맞췄다. `analysisId`는 가짜다. 시나리오별 내용은 같은 폴더 README.
 
 ---
 

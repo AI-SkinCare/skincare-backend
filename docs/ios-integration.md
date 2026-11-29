@@ -21,7 +21,7 @@
 | `Authorization` | 인증이 필요한 API | `Bearer <accessToken>` |
 | `X-Client` | **모든 요청** | `ios` |
 | `X-Request-Id` | 모든 요청 (권장) | 요청마다 새로 생성. `^[A-Za-z0-9._-]{1,64}$` (예: UUID). 응답 헤더에 그대로 돌아오고 서버·AI 로그를 이 값으로 찾는다 |
-| `X-Fixture-Scenario` | 개발 서버에서 보류·실패 재현할 때만 | `ok` · `uncertain` · `no-concern` · `quality-rejected` · `no-face` · `rec-timeout` · `rec-slow` · `ai-down` · `measure-real` · `measure-fail` (production은 무시) |
+| `X-Fixture-Scenario` | 개발 서버에서 보류·실패 재현할 때만 | `ok` · `uncertain` · `no-concern` · `quality-rejected` · `no-face` · `rec-timeout` · `rec-slow` · `ai-down` · `measure-real` · `measure-fail`, 피부 추적(15–17)은 `tracking-rich` · `tracking-sparse` · `tracking-simultaneous` · `tracking-demo` · `tracking-empty` (production은 무시) |
 
 `Origin`을 보내지 않으므로 CORS는 신경 쓰지 않아도 됩니다. AI 서버의 내부 토큰은 앱에 넣지 않습니다 — 앱은 백엔드만 호출합니다.
 

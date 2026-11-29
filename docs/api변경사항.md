@@ -2,9 +2,9 @@
 
 백엔드 API(`/api/v1`)를 한곳에서 확인하는 문서입니다. **1절은 현재 API 전체**, **2절은 이전과 달라진 점**, **3절은 앱에서 할 일**입니다.
 
-- 현재 기준: 2026-11-29, `develop` (10-16 분류·추천 전환 이후 11-12 품질 보류·생성 출처, 11-13 Grad-CAM, 11-17 증상 설문, 11-18 Android, 11-23 fixture `quality-rejected`, 11-24 측면 사진·피부 자료 검색·성분 출처, 11-29 피부 상태 측정·이전 측정과 비교까지 반영)
+- 현재 기준: 2026-11-29, `develop` (10-16 분류·추천 전환 이후 11-12 품질 보류·생성 출처, 11-13 Grad-CAM, 11-17 증상 설문, 11-18 Android, 11-23 fixture `quality-rejected`, 11-24 측면 사진·피부 자료 검색·성분 출처, 11-29 피부 상태 측정·이전 측정과 비교·피부 추적까지 반영)
 - 실제 동작 기준: Swagger `/api/docs` (JSON `/api/docs-json`)
-- 상세 규칙: [TRD](TRD.md) §7·§9–§14, 앱 연동 규칙: [ios-integration.md](ios-integration.md), 추가 계약: [추천 보류·출처](ai-generation-contract.md), [Grad-CAM](gradcam-contract.md), 피부 상태 측정 기획·화면: skincare-docs `docs/추가기획_20261129.md`
+- 상세 규칙: [TRD](TRD.md) §7·§9–§14, 앱 연동 규칙: [ios-integration.md](ios-integration.md), 추가 계약: [추천 보류·출처](ai-generation-contract.md), [Grad-CAM](gradcam-contract.md), 피부 상태 측정 기획·화면: skincare-docs `docs/추가기획_20261129.md`, 피부 추적: skincare-docs `docs/new_new기획.md`
 - 팀 공식 명세 SC-03(`skincare-ai/docs/project/03-api-spec.md`)은 아직 10-16 전환 전 내용입니다
 - 다음에 API가 바뀌면 1절을 고치고, 2절 맨 위에 날짜별로 변경 내용을 추가합니다
 
@@ -32,6 +32,9 @@
 | 12 | GET | `/system/status` | 없음 | 200 | AI 가용 여부·대기열 상태 | `sideCaptureAvailable`(11-24) |
 | 13 | POST | `/knowledge/search` | 필요 | 200 | 피부 자료 검색 (출처 포함) | **신규**(11-24) |
 | 14 | GET | `/analyses/{id}/trend` | 필요 | 200 | 이전 측정과 비교 | 10-16 삭제 → 11-29 **다시 추가**(응답 형태 새로 정함) |
+| 15 | GET | `/tracking` | 필요 | 200 | 피부 추적 — 기간별 날짜 그래프·날짜별 기록·제품 변화 | **신규**(11-29) |
+| 16 | GET | `/insights` | 필요 | 200 | AI 인사이트 — 관찰·다음 행동 또는 보류 | **신규**(11-29) |
+| 17 | GET | `/ingredient-candidates` | 필요 | 200 | 내 성분 후보와 근거 | **신규**(11-29) |
 
 ### 1.2 공통 규칙
 
@@ -188,6 +191,31 @@
   | `scores` | 좋은 방향 점수(`measurement.summary[].score`) |
   | `delta` | `current − previous`의 **좋은 방향 점수 차이** — 양수 = 좋아짐. 10-16 전 명세(원래 값 차이, 색소침착·모공은 음수가 좋아짐)와 다릅니다 |
 - 오류: 404 E4003(없음·남의 것·ULID 형식 아님), 401 E1001
+
+#### 15–17) 피부 추적 `GET /tracking`·`/insights`·`/ingredient-candidates` (11-29)
+
+새 입력 없이 저장된 분석(설문 + 분류 + 측정)을 모아 **매 요청 계산**하는 조회 API입니다. 분석을 지우거나 탈퇴하면 바로 빠집니다. 응답 필드·예시·판단 규칙의 기준은 skincare-docs `docs/new_new기획.md` 3절이고, 아래는 요약입니다.
+
+| 쿼리 | 값 |
+|---|---|
+| `period` | `7d`(기본) · `30d` — `to` = 오늘(`tz`), `from` = `to − (N−1)일` (`/ingredient-candidates`에는 없음) |
+| `metric` | `/tracking`만: `overall`(기본) · `moisture` · `elasticity` · `pigmentation` · `pore` |
+| `tz` | IANA 시간대, 기본 `Asia/Seoul`. `+09:00` 같은 오프셋은 422 |
+
+- **유효한 분석** = `FAILED` 아님 + 측정 `measured` + 데모 아님 + 정면(`captureView` 없음 또는 `front`). **날의 대표 분석** = 그날 유효한 분석 중 가장 늦게 찍은 것. 값은 측정의 좋은 방향 점수(결과 화면과 같음)
+- `/tracking` → `{ period, from, to, tz, metric, metrics[5]: { code, label, available }, points: [{ date, analysisId, value }], days: [{ date, representativeAnalysisId, analyses: [{ analysisId, createdAt, status, valid, invalidReason, diseaseLabel, overallScore, isDemo, sleepHours, productCount }] }], productEvents: [{ date, type, product, analysisId, previousAnalysisId }] }`
+  - `points`는 유효한 날만 오름차순(없는 날은 빠짐 → 앱이 빈 구간). `days`는 분석이 있는 날만 내림차순, 하루 안은 시간 오름차순
+  - `metrics[].available=false`(기본 수분, env `TRACKING_METRICS`)면 그 지표로 요청해도 `points: []`
+  - `invalidReason`: `failed` · `side_capture` · `not_measured`(측정 실패·구버전) · `demo`. `overallScore`는 측정했으면 데모라도 값이 있음(`isDemo`로 배지)
+  - `productEvents`: 제품을 적은 분석끼리 시간순으로 이어 `currentProducts` 차이(`added`·`stopped`). 이름은 공백 정리·영문 소문자로 비교하고 처음 쓴 표기로 보여 줍니다. 첫 분석은 "추가"로 치지 않고, 제품을 비워 낸 분석은 미입력이라 건너뜁니다
+- `/insights` → `{ period, from, to, status: generated|withheld, withheldReasons: [{ code, message }], basis: { analysisCount, validDayCount, metric }, observations: [{ kind: sleep|product, text, evidence }], nextActions: string[] }`
+  - 규칙(1차 값, 서버 설정): 유효한 날 3일 이상 / 수면 6시간 미만·이상 각 2일 이상 + 평균 차이 3점 이상 / 제품 이벤트 전·후 7일 안 대표 분석 각 2일 이상 + 그 구간에 다른 제품 이벤트 없음
+  - `withheldReasons[].code`: `insufficient_records` · `no_sleep_records` · `simultaneous_changes` · `no_product_changes` · `demo_only` · `no_measurement`. `message`는 화면에 그대로. 관찰이 하나라도 있으면 `generated`이고 나머지 사유는 남습니다
+  - `evidence`: 수면은 `{ groupA, groupB, analysisIds }`, 제품은 `{ product, eventDate, type, before, after, analysisIds }`. 문장은 규칙 + 고정 문장 틀(LLM 없음)이고 원인·효과 표현을 쓰지 않습니다
+- `/ingredient-candidates` → `{ asOf, candidates: [{ ingredient, status: watch|hold, holdReason?, reason, products: [{ name, matchedProduct, usedFrom, usedTo, analysisCount }], analysisIds }], unmatchedProducts: [{ name, lastSeen }] }`
+  - 전체 기록 기준. 지금 쓰는 제품(제품을 적은 가장 최근 분석)과 최근 30일 안 중단한 제품만. `holdReason`(hold일 때만 키가 있음): `avoid_listed`(최근 설문 피할 성분) · `simultaneous_changes`(그 제품 추가·중단 전후 7일 안 다른 제품 변화) · `insufficient_records`(분석 3건 미만)
+  - **전성분 데이터 출처는 아직 미정**(기획 5절 #6)이라 운영에서는 모든 제품이 `unmatchedProducts`로 나옵니다. 성분 판단은 fixture로 확인합니다
+- 오류: 422 E4002(`period`·`metric`·`tz`), 401 E1001
 
 ### 1.4 분석 응답 `AnalysisView`
 
@@ -367,12 +395,22 @@
 fixture 응답에는 Grad-CAM 설명과 성분 출처(`evidence`)가 없습니다. 히트맵·출처 화면은 실제 AI 서버로 확인합니다.
 
 - 측면 사진: fixture는 `sideCaptureAvailable: true`이고, `captureView: side` 제출도 위 표대로 분류합니다
+- 피부 추적(15–17): `tracking-rich` · `tracking-sparse` · `tracking-simultaneous` · `tracking-demo` · `tracking-empty`. DB 대신 합성 기록을 실제 계산에 넣고 오늘을 2026-11-29로 고정합니다(`period`·`metric`·`tz`는 반영). 기획 3.5 표의 결과는 `period=30d` 기준이고, 기록의 `analysisId`는 가짜라 상세(9번)는 404입니다. 내용은 `src/main/resources/fixtures/tracking/README.md`
 - 피부 상태 측정: `measure-real`·`measure-fail` 밖의 시나리오는 `measured`·`isDemo: true`(stub 형태, 종합 53). 측면 사진은 `not_supported`
 - 피부 자료 검색: 검색어와 무관하게 kind별로 같은 응답(AI 검색 DB를 실제 실행한 기록)을 돌려줍니다. `ai-down`(서버 설정)이면 503 E3001
 
 ---
 
 ## 2. 이전과 달라진 점
+
+### 2026-11-29 — 피부 추적·AI 인사이트·내 성분 후보 (추가 변경)
+
+기획: skincare-docs `docs/new_new기획.md`. 기존 API 1–14는 바뀌지 않고, 새 사용자 입력·DB 테이블도 없습니다.
+
+- `GET /tracking`·`/insights`·`/ingredient-candidates`를 추가했습니다(§1.3 15–17). 모두 저장된 분석으로 매 요청 계산합니다
+- fixture `tracking-*` 5종을 추가했습니다(§1.5)
+- 백엔드: env `TRACKING_METRICS`(기본 `overall,elasticity,pigmentation,pore`), 판단 기준값은 `app.tracking.*`(application.yml)
+- 전성분 데이터 연결은 출처가 정해지면 합니다(기획 5절 #6). 그 전까지 운영의 성분 후보는 비어 있습니다
 
 ### 2026-11-29 — 피부 상태 측정·이전 측정과 비교 (추가 변경)
 
@@ -638,4 +676,5 @@ iOS 앱이 2026-10-17에 반영했습니다(skincare-frontend `docs/patch/02_pip
 
 - [ ] 앱 코드가 skincare-frontend `develop`·`main`에 없습니다(README만). `chore/ios-project-setup`을 `develop`에 올립니다
 - [ ] (선택) 앱 개발 실행 인자 `-FixtureScenario`에 `quality-rejected` 추가 — 품질 보류 화면 확인용
+- [ ] 피부 추적(11-29): F01 홈·F05 기록·F06 추적·F07 인사이트·F08 성분 후보, 로컬 일일 기록 제거, `MockServer`에 `tracking-*` — 기준은 skincare-docs `docs/new_new기획.md` 2·4절
 - [ ] 피부 상태 측정(11-29): `measurement` 디코딩(선택 필드, 구버전 `null`), 결과 리포트 "피부 상태" 섹션, 이력 "피부 점수 NN", "이전 측정과 비교" 화면(`/trend`의 `comparable`로 링크 표시), 목 서버, `-FixtureScenario`에 `measure-real`·`measure-fail` — 화면 기준은 skincare-docs `docs/추가기획_20261129.md` 1.3·1.6
