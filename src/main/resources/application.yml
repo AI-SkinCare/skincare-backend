@@ -53,6 +53,16 @@ app:
     worker-concurrency: ${REC_WORKER_CONCURRENCY:1}
     limit: ${REC_QUEUE_LIMIT:10}
     max-wait-min: ${REC_QUEUE_MAX_WAIT_MIN:60}
+  # 피부 추적 (new_new 기획 3.3). 기준값은 1차 값 — 기록이 쌓이면 조정
+  tracking:
+    metrics: ${TRACKING_METRICS:overall,elasticity,pigmentation,pore}
+    min-valid-days: 3
+    min-group-days: 2
+    min-difference: 3
+    sleep-threshold-hours: 6
+    window-days: 7
+    min-product-analyses: 3
+    stopped-lookback-days: 30
   analysis-daily-limit: ${ANALYSIS_DAILY_LIMIT:20}
   login-rate-per-min: ${LOGIN_RATE_PER_MIN:10}
   trust-proxy: ${TRUST_PROXY:true}

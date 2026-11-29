@@ -70,7 +70,7 @@ public record AppProperties(
       if (FixtureScenario.fromCode(ai.fixtureScenario()) == null) {
         problems.add(
             "AI_FIXTURE_SCENARIO: ok | uncertain | no-concern | quality-rejected | no-face"
-                + " | rec-timeout | rec-slow | ai-down | measure-real | measure-fail");
+                + " | rec-timeout | rec-slow | ai-down | measure-real | measure-fail | tracking-*");
       }
     }
     if (queue == null || queue.workerConcurrency() != 1) {

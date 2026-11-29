@@ -1,0 +1,40 @@
+{
+ "products": [
+  {
+   "name": "○○ 비타 토너 200ml",
+   "aliases": [
+    "비타 토너"
+   ],
+   "ingredients": [
+    "나이아신아마이드"
+   ]
+  },
+  {
+   "name": "△△ 레티놀 세럼",
+   "aliases": [
+    "레티놀 세럼"
+   ],
+   "ingredients": [
+    "레티놀"
+   ]
+  },
+  {
+   "name": "□□ 수분크림",
+   "aliases": [
+    "수분크림"
+   ],
+   "ingredients": [
+    "향료"
+   ]
+  },
+  {
+   "name": "◇◇ 시카 크림",
+   "aliases": [
+    "시카 크림"
+   ],
+   "ingredients": [
+    "센텔라아시아티카추출물"
+   ]
+  }
+ ]
+}

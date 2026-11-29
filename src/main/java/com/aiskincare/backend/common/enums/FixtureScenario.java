@@ -15,7 +15,18 @@ public enum FixtureScenario implements CodedEnum {
   /** 분류·추천은 ok와 같고, 피부 측정만 실제 모델 형태(데모 아님, 5개 부위) */
   MEASURE_REAL("measure-real"),
   /** 분류·추천은 ok와 같고, 피부 측정만 실패 */
-  MEASURE_FAIL("measure-fail");
+  MEASURE_FAIL("measure-fail"),
+  /** 피부 추적(GET /tracking·/insights·/ingredient-candidates)만 — 합성 기록 (new_new 기획 3.5) */
+  TRACKING_RICH("tracking-rich"),
+  TRACKING_SPARSE("tracking-sparse"),
+  TRACKING_SIMULTANEOUS("tracking-simultaneous"),
+  TRACKING_DEMO("tracking-demo"),
+  TRACKING_EMPTY("tracking-empty");
+
+  /** 추적 API에서만 쓰는 시나리오 */
+  public boolean tracking() {
+    return code.startsWith("tracking-");
+  }
 
   private final String code;
 
