@@ -289,11 +289,13 @@ class AnalysisPresenterTest {
         AnalysisPresenter.listItem(
             new ListRow(
                 analysis(AnalysisStatus.COMPLETED, RecommendationStatus.GENERATED, CREATED, null),
-                List.of(Concern.SENSITIVITY)));
+                List.of(Concern.SENSITIVITY),
+                SkinReferenceScores.overallPoints("mild", "none", "occasional")));
     assertThat(item.status()).isEqualTo(AnalysisStatus.COMPLETED);
     assertThat(item.recommendationStatus()).isEqualTo(RecommendationStatus.GENERATED);
     assertThat(item.disease().labelEn()).isEqualTo(DiseaseLabel.ATOPIC);
     assertThat(item.concerns()).containsExactly(Concern.SENSITIVITY);
+    assertThat(item.skinConditionScore()).isEqualTo(65);
     assertThat(item.createdAt()).isEqualTo("2026-10-15T09:12:33Z");
   }
 }

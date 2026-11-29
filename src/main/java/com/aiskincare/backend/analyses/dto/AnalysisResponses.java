@@ -89,7 +89,10 @@ public final class AnalysisResponses {
       AnalysisStatus status,
       @Schema(nullable = true) RecommendationStatus recommendationStatus,
       Disease disease,
-      @Schema(description = "COMPLETED면 추천 고민 코드, 아니면 []") List<Concern> concerns) {}
+      @Schema(description = "COMPLETED면 추천 고민 코드, 아니면 []") List<Concern> concerns,
+      @JsonInclude(JsonInclude.Include.NON_NULL)
+          @Schema(description = "피부 종합 참고 점수", minimum = "0", maximum = "100")
+          Integer skinConditionScore) {}
 
   public record PageInfo(
       @Schema(example = "1") int page,

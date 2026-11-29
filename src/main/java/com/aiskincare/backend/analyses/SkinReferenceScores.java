@@ -18,15 +18,26 @@ public record SkinReferenceScores(Score hydration, Score skinCondition) {
     if (survey == null || survey.skinCheck() == null) return null;
 
     var check = survey.skinCheck();
+    String itch = survey.symptomProfile() == null ? null : survey.symptomProfile().itch();
+    return fromAnswers(check.visibleFlakes(), check.tightness(), itch);
+  }
+
+  static Integer overallPoints(String visibleFlakes, String reportedTightness, String itchAnswer) {
+    Score overall = fromAnswers(visibleFlakes, reportedTightness, itchAnswer).skinCondition();
+    return overall == null ? null : overall.points();
+  }
+
+  private static SkinReferenceScores fromAnswers(
+      String visibleFlakes, String reportedTightness, String itchAnswer) {
     Level flakes =
-        switch (check.visibleFlakes()) {
+        switch (visibleFlakes) {
           case "none" -> new Level("없음", 0);
           case "mild" -> new Level("약간 보임", 1);
           case "marked" -> new Level("뚜렷하게 보임", 2);
           case null, default -> null;
         };
     Level tightness =
-        switch (check.tightness()) {
+        switch (reportedTightness) {
           case "none" -> new Level("없음", 0);
           case "mild" -> new Level("가끔", 1);
           case "marked" -> new Level("자주", 2);
@@ -38,7 +49,6 @@ public record SkinReferenceScores(Score hydration, Score skinCondition) {
     String tightnessLabel = "설문에서 답한 당김·건조함";
     Score hydration = score(flakes.factor(flakesLabel, 20), tightness.factor(tightnessLabel, 30));
 
-    String itchAnswer = survey.symptomProfile() == null ? null : survey.symptomProfile().itch();
     Level itch =
         switch (itchAnswer) {
           case "none" -> new Level("없음", 0);

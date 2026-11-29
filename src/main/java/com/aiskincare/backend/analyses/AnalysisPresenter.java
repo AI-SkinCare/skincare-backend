@@ -108,6 +108,7 @@ public final class AnalysisPresenter {
         analysis.status(),
         recommendationStatus(analysis),
         disease(analysis.disease(), false),
-        row.concerns());
+        row.concerns(),
+        row.skinConditionScore());
   }
 }
