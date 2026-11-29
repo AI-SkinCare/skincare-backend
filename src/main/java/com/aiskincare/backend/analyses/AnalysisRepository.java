@@ -166,7 +166,7 @@ public class AnalysisRepository {
   }
 
   /** 이력 한 줄 (TRD §10.4) — concerns는 추천 완료(COMPLETED) 시에만 */
-  public record ListRow(AnalysisRow analysis, List<Concern> concerns) {}
+  public record ListRow(AnalysisRow analysis, List<Concern> concerns, Integer skinConditionScore) {}
 
   public List<ListRow> list(long userId, int page, int size) {
     String columns =
@@ -181,8 +181,12 @@ public class AnalysisRepository {
                 + columns
                 + """
                 , r.concerns AS rec_concerns
+                , s.payload #>> '{skinCheck,visibleFlakes}' AS score_flakes
+                , s.payload #>> '{skinCheck,tightness}' AS score_tightness
+                , s.payload #>> '{symptomProfile,itch}' AS score_itch
                 FROM analyses a
                 LEFT JOIN recommendations r ON r.analysis_id = a.id AND a.status = 'COMPLETED'
+                LEFT JOIN surveys s ON s.analysis_id = a.id
                 WHERE a.user_id = :userId
                 ORDER BY a.created_at DESC, a.id DESC
                 LIMIT :size OFFSET :offset
@@ -194,7 +198,12 @@ public class AnalysisRepository {
             (rs, i) -> {
               String concerns = rs.getString("rec_concerns");
               return new ListRow(
-                  mapAnalysis(rs, i), concerns == null ? List.of() : concerns(concerns));
+                  mapAnalysis(rs, i),
+                  concerns == null ? List.of() : concerns(concerns),
+                  SkinReferenceScores.overallPoints(
+                      rs.getString("score_flakes"),
+                      rs.getString("score_tightness"),
+                      rs.getString("score_itch")));
             })
         .list();
   }

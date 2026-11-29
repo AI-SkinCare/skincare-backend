@@ -96,7 +96,8 @@ public final class AnalysisPresenter {
         TimeUtil.toIsoUtc(analysis.createdAt()),
         TimeUtil.toIsoUtc(analysis.completedAt()),
         survey,
-        finished(analysis) ? analysis.generation() : null);
+        finished(analysis) ? analysis.generation() : null,
+        SkinReferenceScores.from(survey));
   }
 
   public static ListItem listItem(ListRow row) {
@@ -107,6 +108,7 @@ public final class AnalysisPresenter {
         analysis.status(),
         recommendationStatus(analysis),
         disease(analysis.disease(), false),
-        row.concerns());
+        row.concerns(),
+        row.skinConditionScore());
   }
 }

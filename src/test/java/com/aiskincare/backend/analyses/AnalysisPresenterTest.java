@@ -89,6 +89,69 @@ class AnalysisPresenterTest {
           43000);
 
   @Test
+  void referenceScoresUseStoredAnswersEvenWhenRecommendationIsWithheld() {
+    var parsed =
+        SurveyParser.parse(
+            """
+            {"gender":"female","ageBand":"20s","captureView":"front",
+             "skinCheck":{"visibleFlakes":"mild","tightness":"none"},
+             "symptomProfile":{"itch":"frequent"}}
+            """);
+    assertThat(parsed.ok()).isTrue();
+    var json = JsonMapper.builder().build();
+    var restored = json.readValue(json.writeValueAsString(parsed.survey()), NormalizedSurvey.class);
+    var dto =
+        AnalysisPresenter.view(
+            analysis(AnalysisStatus.WITHHELD, RecommendationStatus.UNCERTAIN, CREATED, null),
+            restored,
+            null,
+            QueueInfo.NONE);
+    assertThat(dto.skinScores().hydration().points()).isEqualTo(80);
+    assertThat(dto.skinScores().hydration().factors())
+        .containsExactly(
+            new SkinReferenceScores.Factor("사진에서 직접 확인한 건조 각질", "약간 보임", 20),
+            new SkinReferenceScores.Factor("설문에서 답한 당김·건조함", "없음", 0));
+    assertThat(dto.skinScores().skinCondition().points()).isEqualTo(45);
+    assertThat(
+            json.readTree(json.writeValueAsString(dto))
+                .path("skinScores")
+                .path("skinCondition")
+                .path("points")
+                .asInt())
+        .isEqualTo(45);
+  }
+
+  @Test
+  void missingAnswersDoNotCountAsNoSymptoms() {
+    assertThat(SkinReferenceScores.from(SURVEY)).isNull();
+    var unscored =
+        SurveyParser.parse(
+            """
+            {"gender":"female","ageBand":"20s","skinCheck":{"visibleFlakes":"none"}}
+            """);
+    assertThat(unscored.ok()).isTrue();
+    assertThat(SkinReferenceScores.from(unscored.survey()))
+        .isEqualTo(new SkinReferenceScores(null, null));
+    var hydrationOnly =
+        SurveyParser.parse(
+            """
+            {"gender":"female","ageBand":"20s",
+             "skinCheck":{"visibleFlakes":"marked","tightness":"marked"}}
+            """);
+    assertThat(hydrationOnly.ok()).isTrue();
+    var scores = SkinReferenceScores.from(hydrationOnly.survey());
+    assertThat(scores.hydration().points()).isZero();
+    assertThat(scores.skinCondition()).isNull();
+    assertThat(
+            SurveyParser.parse(
+                    """
+                    {"gender":"female","ageBand":"20s","skinCheck":{"visibleFlakes":"unknown"}}
+                    """)
+                .ok())
+        .isFalse();
+  }
+
+  @Test
   @DisplayName("COMPLETED: 분류 + generated + 추천 전체 + guidance, 시간은 밀리초 없는 UTC")
   void completed() {
     var dto =
@@ -226,11 +289,13 @@ class AnalysisPresenterTest {
         AnalysisPresenter.listItem(
             new ListRow(
                 analysis(AnalysisStatus.COMPLETED, RecommendationStatus.GENERATED, CREATED, null),
-                List.of(Concern.SENSITIVITY)));
+                List.of(Concern.SENSITIVITY),
+                SkinReferenceScores.overallPoints("mild", "none", "occasional")));
     assertThat(item.status()).isEqualTo(AnalysisStatus.COMPLETED);
     assertThat(item.recommendationStatus()).isEqualTo(RecommendationStatus.GENERATED);
     assertThat(item.disease().labelEn()).isEqualTo(DiseaseLabel.ATOPIC);
     assertThat(item.concerns()).containsExactly(Concern.SENSITIVITY);
+    assertThat(item.skinConditionScore()).isEqualTo(65);
     assertThat(item.createdAt()).isEqualTo("2026-10-15T09:12:33Z");
   }
 }

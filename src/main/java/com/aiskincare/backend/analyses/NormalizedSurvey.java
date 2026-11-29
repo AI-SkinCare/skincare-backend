@@ -29,7 +29,15 @@ public record NormalizedSurvey(
         @Schema(
             description = "촬영 시 선택한 구도",
             allowableValues = {"front", "side"})
-        String captureView) {
+        String captureView,
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "이번 사진에서 직접 확인한 건조 각질과 자가 응답한 당김의 강도")
+        SkinCheck skinCheck) {
+
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record SkinCheck(
+      @Schema(allowableValues = {"none", "mild", "marked"}) String visibleFlakes,
+      @Schema(allowableValues = {"none", "mild", "marked"}) String tightness) {}
 
   public NormalizedSurvey(
       Gender gender,
@@ -55,6 +63,7 @@ public record NormalizedSurvey(
         currentProducts,
         note,
         avoidIngredients,
+        null,
         null,
         null);
   }
@@ -89,5 +98,8 @@ public record NormalizedSurvey(
     currentProducts = currentProducts == null ? List.of() : List.copyOf(currentProducts);
     avoidIngredients = avoidIngredients == null ? List.of() : List.copyOf(avoidIngredients);
     if (symptomProfile != null && !symptomProfile.hasAnswers()) symptomProfile = null;
+    if (skinCheck != null && skinCheck.visibleFlakes() == null && skinCheck.tightness() == null) {
+      skinCheck = null;
+    }
   }
 }
